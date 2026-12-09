@@ -5,9 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-readme = "../../README.md"
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/rune-grammar"
+readme = "README.md"
 keywords = ["runes", "grammar", "fsm", "agents", "ir"]
 categories = ["parser-implementations", "encoding"]
+include = ["/src", "/tests", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [dependencies]
 serde = { workspace = true }

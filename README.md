@@ -27,8 +27,18 @@ plugin/               Claude Code plugin: MCP server config + skill
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
 examples/             rune streams, a CAISON order and a CAISON config
-docs/                 measurement and the script that produced it
+docs/                 user docs, release steps, measurement
+.github/workflows/     CI and the tag-triggered crates.io publish
 ```
+
+## Documentation
+
+- [docs/GRAMMAR.md](docs/GRAMMAR.md): the wire format, packs, value kinds, the FSM
+- [docs/CODE-PACK.md](docs/CODE-PACK.md): every coding rune, its output, the config file
+- [docs/PLUGINS.md](docs/PLUGINS.md): Claude Code, opencode and other MCP clients
+- [docs/SECURITY.md](docs/SECURITY.md): what the server can and cannot read
+- [docs/RELEASING.md](docs/RELEASING.md): how releases reach crates.io
+- API docs: [rune-grammar](https://docs.rs/rune-grammar), [code-runes](https://docs.rs/code-runes)
 
 ## The wire format
 
@@ -104,10 +114,11 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 
 ## Install
 
-Build the binary and put it on `PATH`:
+Install the binary (it lands in `~/.cargo/bin`, which must be on `PATH`):
 
 ```sh
-cargo install --path crates/code-runes
+cargo install code-runes                  # from crates.io
+cargo install --path crates/code-runes    # or from this checkout
 code-runes --help
 ```
 
@@ -129,7 +140,10 @@ claude mcp add code-runes -- code-runes mcp
 
 Copy `opencode/opencode.json` into your project (or merge its `mcp` and
 `instructions` entries into your config) and copy `opencode/code-runes.md`
-to `.opencode/code-runes.md`.
+to `.opencode/code-runes.md`. opencode starts the server from its own
+server process, so `code-runes` must be on that process's `PATH`; if
+`opencode mcp list` shows `NotFound: ChildProcess.spawn`, put the absolute
+path to the binary in `command`. Details in [docs/PLUGINS.md](docs/PLUGINS.md).
 
 ### Any MCP client
 
@@ -154,9 +168,11 @@ CAISON documents (orders with a `runes` array, and the optional
 
 - Only read-role runes execute. Paths are resolved inside the working root;
   `..`, absolute paths and symlinks that leave the root are refused.
-- Hidden directories and `target`, `node_modules`, `dist`, `build`,
+- Hidden files and directories and `target`, `node_modules`, `dist`, `build`,
   `__pycache__` are skipped; files over 2 MiB and non-UTF-8 files are skipped.
 - No network, no writes, no processes.
+
+More in [docs/SECURITY.md](docs/SECURITY.md).
 
 ## License
 

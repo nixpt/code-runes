@@ -1,0 +1,44 @@
+# Security
+
+code-runes lets a model read code. This page says what the server can and
+cannot do, so you can decide where to run it.
+
+## What runs
+
+- Only read-role runes execute: `READ`, `GREP`, `DEF`, `REFS`, `LIST`,
+  `OUTLINE`.
+- `EDIT` and `TEST` are never executed. They come back as `not-run` with a
+  pointer, and the agent has to use its own tools (and their permission
+  prompts) to act on them.
+- The server writes no files, starts no processes and opens no network
+  connections. It speaks MCP over stdin and stdout only.
+
+## What it can read
+
+- Every path is resolved inside the working root (`--root`, default the
+  directory the client starts the server in). The grammar refuses `..`
+  and absolute paths; after resolving, a path whose canonical form is
+  outside the root is refused, so a symlink cannot lead out.
+- Directory walks (`GREP`, `DEF`, `REFS`, `LIST`) do not follow symlinks
+  and skip hidden files and directories (`.git`, `.env`, ...) and
+  `target`, `node_modules`, `dist`, `build`, `__pycache__`.
+- Files over 2 MiB and files that are not UTF-8 are skipped by searches
+  and refused by `READ`.
+- Hidden files are not skipped when named directly: `READ` of `.env` or
+  `.git/config` returns it. Inside the root, anything the server's user can
+  read is readable through `READ`. Do not start the server with a root
+  that holds secrets you would not paste into the model yourself.
+
+## Resource limits
+
+- At most 12 params per rune, 96 bytes per code-pack value.
+- `max` is capped at 1000 hits, `depth` at 64, unranged `READ` at 400
+  lines; the defaults are lower and can be changed in `code-runes.caison`.
+- `GREP` patterns use the Rust `regex` crate, which runs in linear time
+  (no catastrophic backtracking).
+
+## Reporting a problem
+
+Please report a vulnerability privately through GitHub's private
+vulnerability reporting on <https://github.com/nixpt/code-runes>
+(Security tab, "Report a vulnerability") rather than in a public issue.

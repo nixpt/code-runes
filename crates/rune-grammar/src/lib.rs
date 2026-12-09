@@ -25,6 +25,11 @@
 
 #![warn(missing_docs)]
 
+// The README's Rust example runs as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 pub mod codec;
 pub mod fsm;
 pub mod spec;

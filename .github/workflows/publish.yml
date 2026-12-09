@@ -1,0 +1,116 @@
+name: publish
+
+# Publishes rune-grammar, then code-runes, to crates.io with Trusted
+# Publishing (no stored token). Runs when a vX.Y.Z tag is pushed, or by hand
+# for a given tag. Both crates' versions must equal the tag; a crate whose
+# version is already on crates.io is skipped.
+#
+# Trusted Publishing cannot create a crate. The first release of each crate
+# is published by hand; see docs/RELEASING.md. After that, on crates.io, for
+# EACH crate (crate settings -> Trusted Publishing -> Add -> GitHub):
+#   repository owner: nixpt · repository: code-runes · workflow: publish.yml
+#   environment: (leave empty)
+# Check it with: gh workflow run publish.yml -f verify_auth=true
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (vX.Y.Z); empty with verify_auth"
+        type: string
+        required: false
+      verify_auth:
+        description: "Only check that crates.io issues a Trusted Publishing token (no publish)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write # Trusted Publishing exchanges the OIDC token for a crates.io token
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  # Publish order: a dependency before the crates that use it.
+  CRATES: rune-grammar code-runes
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the tag
+        if: inputs.verify_auth != true
+        run: |
+          case "$RELEASE_TAG" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "::error::publish needs a release tag (vX.Y.Z); got '$RELEASE_TAG'"; exit 1 ;;
+          esac
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.verify_auth == true && github.ref || format('refs/tags/{0}', env.RELEASE_TAG) }}
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Versions match the tag; skip crates already published
+        id: check
+        if: inputs.verify_auth != true
+        run: |
+          meta=$(cargo metadata --no-deps --format-version 1)
+          todo=""
+          for crate in $CRATES; do
+            version=$(printf '%s' "$meta" | python3 -c 'import sys,json; n=sys.argv[1]; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"]==n))' "$crate")
+            if [ "v$version" != "$RELEASE_TAG" ]; then
+              echo "::error::$crate is version $version but the tag is $RELEASE_TAG"; exit 1
+            fi
+            ua='code-runes-publish (github.com/nixpt/code-runes)'
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' -A "$ua" "https://crates.io/api/v1/crates/$crate/$version")" = 200 ]; then
+              echo "$crate $version is already on crates.io; skipping it"
+              continue
+            fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' -A "$ua" "https://crates.io/api/v1/crates/$crate")" != 200 ]; then
+              echo "::error::$crate is not on crates.io yet. Trusted Publishing cannot create a crate: publish its first version by hand (docs/RELEASING.md)"; exit 1
+            fi
+            todo="$todo $crate"
+          done
+          echo "todo=${todo# }" >> "$GITHUB_OUTPUT"
+          if [ -z "$todo" ]; then echo "Nothing to publish for $RELEASE_TAG"; fi
+
+      - name: Package (before fetching the token; it expires after 30 minutes)
+        if: inputs.verify_auth != true && steps.check.outputs.todo != ''
+        run: |
+          args=""
+          for crate in ${{ steps.check.outputs.todo }}; do args="$args -p $crate"; done
+          cargo package --locked $args
+
+      - name: crates.io Trusted Publishing token
+        id: auth
+        if: inputs.verify_auth == true || steps.check.outputs.todo != ''
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Report Trusted Publishing status
+        if: inputs.verify_auth == true
+        env:
+          TP_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          if [ -n "$TP_TOKEN" ]; then
+            echo "Trusted Publishing OK: crates.io issued a token to this workflow"
+          else
+            echo "::error::crates.io issued no token; check the Trusted Publishing config of rune-grammar and code-runes (nixpt/code-runes, publish.yml)"; exit 1
+          fi
+
+      - name: Publish
+        if: inputs.verify_auth != true && steps.check.outputs.todo != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          # In order; cargo waits until each upload is in the index.
+          for crate in ${{ steps.check.outputs.todo }}; do
+            cargo publish --locked -p "$crate"
+          done

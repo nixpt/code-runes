@@ -5,9 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-readme = "../../README.md"
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/code-runes"
+readme = "README.md"
 keywords = ["runes", "mcp", "agents", "code-search", "claude"]
 categories = ["command-line-utilities", "development-tools"]
+include = ["/src", "/tests", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [[bin]]
 name = "code-runes"
