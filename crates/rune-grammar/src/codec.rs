@@ -8,7 +8,9 @@ use crate::Grammar;
 /// One rune operation as it appears on the wire: intent plus ordered params.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Op {
+    /// Uppercase intent name.
     pub intent: String,
+    /// `(key, value)` pairs in wire order.
     pub params: Vec<(String, String)>,
 }
 
@@ -65,13 +67,30 @@ pub fn to_compact_stream(ops: &[Op]) -> String {
 /// Why a line is not a rune in this grammar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
+    /// The line is empty or only whitespace.
     Empty,
+    /// The line is not `[...]` (after optional leading spaces or tabs).
     NotBracketed,
+    /// The intent name is not in the grammar.
     UnknownIntent(String),
+    /// A param is not `key=value`.
     MalformedParam(String),
-    UnknownKey { intent: String, key: String },
+    /// The key is not a field (or list stem plus index) of the intent.
+    UnknownKey {
+        /// The intent.
+        intent: String,
+        /// The offending key.
+        key: String,
+    },
+    /// More than [`crate::MAX_PARAMS`] params.
     TooManyParams(usize),
-    BadValue { key: String, reason: &'static str },
+    /// The value breaks the pack's value class or a grammar-checked kind.
+    BadValue {
+        /// The key whose value is bad.
+        key: String,
+        /// Why.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for ParseError {
@@ -206,14 +225,18 @@ pub fn parse_stream(g: &Grammar, text: &str) -> Vec<(usize, Result<Op, ParseErro
 /// A value for [`encode`]: one scalar or one list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FieldValue {
+    /// A single value, for a [`crate::Field::One`].
     One(String),
+    /// Items for a [`crate::Field::List`], written `stem0`, `stem1`, ...
     List(Vec<String>),
 }
 
 impl FieldValue {
+    /// A single value.
     pub fn one(s: impl Into<String>) -> Self {
         FieldValue::One(s.into())
     }
+    /// A list of values.
     pub fn list<I: IntoIterator<Item = S>, S: Into<String>>(items: I) -> Self {
         FieldValue::List(items.into_iter().map(Into::into).collect())
     }
@@ -222,12 +245,34 @@ impl FieldValue {
 /// Why [`encode`] refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EncodeError {
+    /// The intent name is not in the grammar.
     UnknownIntent(String),
-    UnknownField { intent: String, field: String },
-    WrongShape { field: String },
-    Missing { field: String },
+    /// The intent has no field by that record name.
+    UnknownField {
+        /// The intent.
+        intent: String,
+        /// The unknown field name.
+        field: String,
+    },
+    /// A list was given for a single field, or the other way round.
+    WrongShape {
+        /// The field.
+        field: String,
+    },
+    /// A required field was not given.
+    Missing {
+        /// The field.
+        field: String,
+    },
+    /// The op would need more than [`crate::MAX_PARAMS`] params.
     TooManyParams(usize),
-    BadValue { field: String, reason: &'static str },
+    /// A value breaks the pack's value class or the field's kind.
+    BadValue {
+        /// The field.
+        field: String,
+        /// Why.
+        reason: &'static str,
+    },
 }
 
 impl fmt::Display for EncodeError {
@@ -386,7 +431,9 @@ pub fn encode(g: &Grammar, intent: &str, fields: &[(&str, FieldValue)]) -> Resul
 /// the form [`encode`] would write, or a value does not fit its kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lint {
+    /// The key the finding is about, if any.
     pub key: Option<String>,
+    /// What is wrong, in plain words.
     pub message: String,
 }
 

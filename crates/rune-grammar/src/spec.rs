@@ -23,7 +23,10 @@ pub enum ValueClass {
     /// except `:`, `=`, `[` and `]`. No spaces, so a value cannot be a
     /// sentence. Write a literal space or delimiter as a percent escape
     /// (`%20`, `%3A`, `%3D`, `%5B`, `%5D`, `%25`).
-    Token { max_len: u16 },
+    Token {
+        /// Longest value allowed, in bytes.
+        max_len: u16,
+    },
 }
 
 /// What a single value means.
@@ -40,13 +43,21 @@ pub enum Kind {
     /// `true` or `false`.
     Bool,
     /// Unsigned decimal integer in `min..=max`, no leading zeros.
-    IntRange { min: u64, max: u64 },
+    IntRange {
+        /// Smallest allowed value.
+        min: u64,
+        /// Largest allowed value.
+        max: u64,
+    },
     /// A file path relative to the working root (no `..`, not absolute).
     Path,
     /// `path` or `path#START-END` (1-based, inclusive lines).
     Span,
     /// One of a closed set of words.
-    Enum { values: &'static [&'static str] },
+    Enum {
+        /// The allowed words.
+        values: &'static [&'static str],
+    },
 }
 
 impl Kind {
@@ -94,16 +105,23 @@ impl Kind {
 pub enum Field {
     /// A single `name=value` pair.
     One {
+        /// The wire key.
         name: &'static str,
+        /// Whether [`crate::lint`] reports the field when it is absent.
         required: bool,
+        /// What the value means.
         kind: Kind,
     },
     /// A list written as `stem0=..:stem1=..`, indices from 0 and contiguous.
     /// `plural` is the name used in structured records (`steps`, `criteria`).
     List {
+        /// The key stem; the wire key is the stem plus an index (`step0`).
         stem: &'static str,
+        /// The name in structured records (`steps`).
         plural: &'static str,
+        /// Fewest items [`crate::lint`] accepts.
         min: u8,
+        /// What each item means.
         kind: Kind,
     },
 }
@@ -125,6 +143,7 @@ impl Field {
         }
     }
 
+    /// What the value (or each list item) means.
     pub fn kind(&self) -> Kind {
         match self {
             Field::One { kind, .. } | Field::List { kind, .. } => *kind,
@@ -151,10 +170,15 @@ pub enum Role {
 /// One intent: its wire name, glyph, role and fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct IntentSpec {
+    /// Uppercase wire name (`SEARCH`, `READ`).
     pub name: &'static str,
+    /// Optional glyph for the human-facing glyph line.
     pub glyph: Option<&'static str>,
+    /// What carrying the intent out does.
     pub role: Role,
+    /// One-line description, shown by `spec` listings.
     pub doc: &'static str,
+    /// Fields in canonical order.
     pub fields: &'static [Field],
 }
 
@@ -206,10 +230,13 @@ impl IntentSpec {
 /// A pack: a named set of intents sharing one value class.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Pack {
+    /// Pack name (`core`, `code`).
     pub name: &'static str,
+    /// What bytes a value may hold in this pack.
     pub values: ValueClass,
     /// When true the grammar enforces [`Kind::grammar_checked`] kinds.
     pub typed: bool,
+    /// The intents, in listing order.
     pub intents: &'static [IntentSpec],
 }
 

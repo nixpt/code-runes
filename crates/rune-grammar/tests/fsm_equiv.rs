@@ -77,6 +77,11 @@ impl Rng {
     fn pick<'a, T>(&mut self, xs: &'a [T]) -> &'a T {
         &xs[self.below(xs.len())]
     }
+    // Separate from `pick` so the element type stays `&str` on older
+    // compilers (1.75 infers `T = str` from `push_str` and fails).
+    fn pick_str(&mut self, xs: &[&'static str]) -> &'static str {
+        xs[self.below(xs.len())]
+    }
 }
 
 const VALUE_ATOMS: &[&str] = &[
@@ -122,11 +127,11 @@ fn gen_line(rng: &mut Rng, g: &Grammar) -> String {
     let intent = *rng.pick(&intents);
     let mut s = String::new();
     if rng.below(8) == 0 {
-        s.push_str(rng.pick(&[" ", "\t", "  ", "x"]));
+        s.push_str(rng.pick_str(&[" ", "\t", "  ", "x"]));
     }
     s.push('[');
     s.push_str(match rng.below(12) {
-        0 => rng.pick(&["SEARCHX", "search", "SUMMARISE", "REF", "", "FIND", "READS"]),
+        0 => rng.pick_str(&["SEARCHX", "search", "SUMMARISE", "REF", "", "FIND", "READS"]),
         _ => intent.name,
     });
     let n = rng.below(15);
@@ -135,11 +140,11 @@ fn gen_line(rng: &mut Rng, g: &Grammar) -> String {
         let f = rng.pick(intent.fields);
         let key = match (rng.below(10), f) {
             (0, _) => rng
-                .pick(&["", "bogus", "step", "target", "x1", "Key", "span"])
+                .pick_str(&["", "bogus", "step", "target", "x1", "Key", "span"])
                 .to_string(),
             (_, rune_grammar::Field::One { name, .. }) => name.to_string(),
             (_, rune_grammar::Field::List { stem, .. }) => {
-                format!("{stem}{}", rng.pick(&["0", "1", "12", "007", ""]))
+                format!("{stem}{}", rng.pick_str(&["0", "1", "12", "007", ""]))
             }
         };
         s.push_str(&key);
@@ -147,14 +152,14 @@ fn gen_line(rng: &mut Rng, g: &Grammar) -> String {
             s.push('=');
         }
         for _ in 0..rng.below(4) {
-            s.push_str(rng.pick(VALUE_ATOMS));
+            s.push_str(rng.pick_str(VALUE_ATOMS));
         }
     }
     if rng.below(15) != 0 {
         s.push(']');
     }
     if rng.below(15) == 0 {
-        s.push_str(rng.pick(&[" ", "\n", "]", "[ASK]"]));
+        s.push_str(rng.pick_str(&[" ", "\n", "]", "[ASK]"]));
     }
     mutate(rng, s)
 }

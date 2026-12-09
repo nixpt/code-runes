@@ -34,7 +34,9 @@ fn scalar(v: &Value) -> Option<String> {
 /// One converted entry of an order's `runes` array.
 #[derive(Debug)]
 pub struct Converted {
+    /// Position in the `runes` array, from 0.
     pub index: usize,
+    /// The wire op, or why the record could not be converted.
     pub op: Result<Op, String>,
     /// Record fields that are not part of the grammar (`why`, `see`, ...),
     /// dropped from the wire form.
