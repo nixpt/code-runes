@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rune-grammar", "crates/code-runes"]
+members = ["crates/rune-grammar", "crates/code-runes", "crates/rune-grammar-wasm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,3 +15,12 @@ serde_json = "1"
 regex = "1"
 walkdir = "2"
 caison = "0.1"
+
+# Used by site/build.sh for the browser module only.
+[profile.wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

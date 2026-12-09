@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>code-runes: a small model writes rune streams</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main>
+  <header>
+    <h1>code-runes, in your browser</h1>
+    <p>A small language model (SmolLM2) turns a coding request into a rune stream such as
+      <code>[DEF:symbol=parse_line:kind=fn]</code>. With <b>confinement on</b>, the
+      <a href="https://github.com/nixpt/code-runes/tree/main/crates/rune-grammar">rune-grammar</a>
+      engine, compiled to WebAssembly, masks the model's choices token by token so it can
+      only write runes the grammar accepts. With it off, the model writes freely and the same
+      engine checks the result. Everything runs on this page; nothing is sent to a server.</p>
+  </header>
+
+  <section class="panel" id="load-panel">
+    <div class="row">
+      <label>Model
+        <select id="model">
+          <option value="SmolLM2-135M-Instruct" selected>SmolLM2-135M-Instruct (8-bit, about 137 MB)</option>
+          <option value="SmolLM2-360M-Instruct">SmolLM2-360M-Instruct (8-bit, about 365 MB)</option>
+        </select>
+      </label>
+      <button id="load">Load model</button>
+    </div>
+    <p class="note">The weights download once from Hugging Face and stay in your browser's cache;
+      after that the page works offline. The model runs on the CPU (WebAssembly).</p>
+    <progress id="progress" max="100" value="0" hidden></progress>
+    <p id="status" class="status">Model not loaded.</p>
+  </section>
+
+  <section class="panel">
+    <label for="request">Coding request</label>
+    <div class="row">
+      <input id="request" type="text" value="Where is the function parse_line defined?" autocomplete="off">
+      <button id="run" disabled>Write runes</button>
+    </div>
+    <div class="row options">
+      <label><input id="confined" type="checkbox" checked> Confine to the rune grammar</label>
+      <label><input id="glyphs" type="checkbox"> Show glyph line</label>
+      <label>Max runes <input id="max-lines" type="number" min="1" max="6" value="3"></label>
+    </div>
+    <div class="examples" id="examples"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Output</h2>
+    <pre id="output" class="output" aria-live="polite"></pre>
+    <div id="verdict" class="verdict"></div>
+    <pre id="glyph-line" class="glyph" hidden></pre>
+    <table id="lines" class="lines"></table>
+    <p id="timing" class="note"></p>
+  </section>
+
+  <section class="panel">
+    <h2>Confined vs unconfined</h2>
+    <p>Runs the 30 requests in <a href="demo-prompts.txt">demo-prompts.txt</a> both ways with greedy
+      decoding. <b>Valid</b>: every line parses in the code pack. <b>Intent matches</b>: the first
+      rune has the request's expected intent.</p>
+    <button id="bench" disabled>Run all 30, both ways</button>
+    <table id="bench-table" class="bench"></table>
+  </section>
+
+  <footer>
+    <p><b>Model:</b> <a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct">SmolLM2</a>
+      by Hugging Face, Apache-2.0, fetched at runtime from huggingface.co and never bundled here.
+      <b>Runtime:</b> <a href="https://github.com/huggingface/transformers.js">transformers.js</a>
+      (Apache-2.0) on <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> (MIT).
+      <b>Grammar engine:</b> rune-grammar, MIT or Apache-2.0.</p>
+  </footer>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
