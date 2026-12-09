@@ -1,4 +1,5 @@
 import { Demo, parsePrompts, runBench } from "./engine.js";
+import { TaskRunner } from "./tasks.js";
 
 const $ = (id) => document.getElementById(id);
 let demo = null;
@@ -17,6 +18,7 @@ function setBusy(on) {
   $("run").disabled = on || !demo;
   $("bench").disabled = on || !demo;
   $("load").disabled = on;
+  $("tasks-run").disabled = on;
 }
 
 async function load() {
@@ -135,5 +137,74 @@ fetch("demo-prompts.txt")
   })
   .catch(() => {});
 
-// For the headless test.
-window.codeRunes = { Demo, runBench, parsePrompts, get demo() { return demo; } };
+// ------------------------------------------------------------------ tasks
+
+// Load `name` if it is not the model already loaded; used by the task runner.
+async function modelNamed(name) {
+  if (demo?.modelName === name) return demo;
+  const radio = document.querySelector(`input[name="model"][value="${name}"]`);
+  if (radio) radio.checked = true;
+  await load();
+  setBusy(true);
+  if (!demo || demo.modelName !== name) throw new Error(`model ${name} did not load`);
+  return demo;
+}
+
+const selectedModel = () => document.querySelector('input[name="model"]:checked').value;
+let taskRunner = null;
+let reportsUrl = null;
+
+async function runTasks() {
+  if (busy) return;
+  const text = $("tasks-input").value;
+  if (!text.trim()) return;
+  const t = $("tasks-table");
+  t.innerHTML = "<tr><th>id</th><th>ok</th><th>runes</th><th>summary</th><th>report</th></tr>";
+  $("tasks-download").hidden = true;
+  setBusy(true);
+  const runner = new TaskRunner({ loadModel: modelNamed, defaultModel: selectedModel() });
+  const reports = await runner.runAll(text, (r) => {
+    t.insertAdjacentHTML("beforeend",
+      `<tr><td>${esc(String(r.id))}</td><td class="${r.ok ? "ok" : "bad"}">${r.ok ? "yes" : "no"}</td>` +
+      `<td><code>${esc(r.runes ?? "")}</code></td><td>${esc(r.summary ?? r.blocked ?? "")}</td>` +
+      `<td><details><summary>JSON</summary><pre>${esc(JSON.stringify(r, null, 1))}</pre></details></td></tr>`);
+  });
+  if (reportsUrl) URL.revokeObjectURL(reportsUrl);
+  reportsUrl = URL.createObjectURL(new Blob([reports.map((r) => JSON.stringify(r)).join("\n") + "\n"], { type: "application/x-ndjson" }));
+  const a = $("tasks-download");
+  a.href = reportsUrl;
+  a.hidden = false;
+  a.textContent = `Download reports.jsonl (${reports.filter((r) => r.ok).length}/${reports.length} ok)`;
+  setBusy(false);
+}
+
+async function readTaskFile(file) {
+  if (file) $("tasks-input").value = await file.text();
+}
+
+$("tasks-run").addEventListener("click", runTasks);
+$("tasks-file").addEventListener("change", (e) => readTaskFile(e.target.files[0]));
+$("tasks-example").addEventListener("click", async () => {
+  $("tasks-input").value = await (await fetch("tasks.jsonl")).text();
+});
+const drop = $("tasks-input");
+drop.addEventListener("dragover", (e) => e.preventDefault());
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  readTaskFile(e.dataTransfer.files[0]);
+});
+
+// For the headless test and run-tasks.mjs.
+let headlessRunner = null;
+window.codeRunes = {
+  Demo,
+  runBench,
+  parsePrompts,
+  get demo() { return demo; },
+  startTasks(defaultModel) {
+    headlessRunner = new TaskRunner({ loadModel: modelNamed, defaultModel });
+  },
+  runTask(line, lineNo) {
+    return headlessRunner.run(line, lineNo);
+  },
+};

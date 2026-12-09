@@ -84,6 +84,42 @@ lint-level policy, not grammar, so it is left out. Its intent errors are
 mostly `GREP` or `READ` for everything; the 360M model follows the
 examples far better. The unconfined arm did not change (no mask).
 
+## Task JSONL, 360M
+
+`node site/run-tasks.mjs --model 360M examples/tasks.jsonl` on the same
+machine (one CPU thread, model cached): [examples/tasks.jsonl](../examples/tasks.jsonl)
+holds 8 tasks, two of them written as `WORK` runes. 5 of 8 passed their
+`done_when`; exit status 1 because some did not.
+
+| id | ok | runes | tokens | done_when failed |
+|---|---|---|---:|---|
+| t1 | no | `[REFS:symbol=MAX_PARAMS:scope=glob]` | 15 | intents: want DEF, REFS in order, got REFS |
+| t2 | yes | `[DEF:symbol=parse_line:kind=fn]` | 13 | - |
+| t3 | no | `[READ:span0=crates/rune-grammar/src/fsm.rs:span1=Cargo.toml:...` | 64 | valid: want true, got false; intents: want READ in order, got none |
+| t4 | yes | `[GREP:pattern=TODO:glob=*.rs]` | 14 | - |
+| t5 | yes | `[OUTLINE:path0=crates/code-runes/src/exec.rs]` | 21 | - |
+| t6 | no | `[TEST:runner=cargo:target0=tests:target1=tests:target2=tests...` | 48 | valid: want true, got false; intents: want TEST in order, got none |
+| t7 | yes | `[TEST:runner=cargo:target0=green]` | 13 | - |
+| t8 | yes | `[WORK:ticket=CR-8:done_when=docs_updated:file0=README.md:fil...` | 37 | - |
+
+t1 wanted `DEF` then `REFS` and got only `REFS`. t3 and t6 hit their
+token budget inside a list of items with the same value (the loop the
+grammar allows, see above). t8 passed, but the model wrote the task's
+`WORK` rune back unchanged; the report says so in `doubts`.
+
+The reports, as written to stdout:
+
+```text
+{"ok":false,"id":"t1","task":"Find where MAX_PARAMS is defined and every place it is used.","runes":"[REFS:symbol=MAX_PARAMS:scope=glob]","valid":true,"lint_clean":true,"done_when":{"passed":false,"failed":["intents: want DEF, REFS in order, got REFS"]},"summary":"Find whole-word uses of a symbol: symbol MAX_PARAMS, scope glob.","doubts":["paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":15,"first_token_ms":1528,"ms":2973,"model":"SmolLM2-360M-Instruct"}}
+{"ok":true,"id":"t2","task":"Where is the function parse_line defined?","runes":"[DEF:symbol=parse_line:kind=fn]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"Find where a symbol is defined: symbol parse_line, kind fn.","doubts":["paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":13,"first_token_ms":1086,"ms":2318,"model":"SmolLM2-360M-Instruct"}}
+{"ok":false,"id":"t3","task":"Read lines 1-40 of crates/rune-grammar/src/fsm.rs and the Cargo.toml file.","runes":"[READ:span0=crates/rune-grammar/src/fsm.rs:span1=Cargo.toml:span2=fsm.rs:span3=fsm.rs:span4=fsm.rs:span5=fsm.rs:span","valid":false,"lint_clean":false,"done_when":{"passed":false,"failed":["valid: want true, got false","intents: want READ in order, got none"]},"summary":"Line 1 is not a rune.","doubts":["stopped at the 64-token budget before the stream was complete","line 1: not a single [INTENT:key=value] op (brackets)","paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":64,"first_token_ms":2379,"ms":8638,"model":"SmolLM2-360M-Instruct"}}
+{"ok":true,"id":"t4","task":"Search the Rust files for TODO.","runes":"[GREP:pattern=TODO:glob=*.rs]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"Find lines matching a regex, optionally limited by glob and scope: pattern TODO, glob *.rs.","doubts":["paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":14,"first_token_ms":969,"ms":2301,"model":"SmolLM2-360M-Instruct"}}
+{"ok":true,"id":"t5","task":"Outline crates/code-runes/src/exec.rs.","runes":"[OUTLINE:path0=crates/code-runes/src/exec.rs]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"List the definitions in each file, with line numbers: path0 crates/code-runes/src/exec.rs.","doubts":["paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":21,"first_token_ms":1458,"ms":3495,"model":"SmolLM2-360M-Instruct"}}
+{"ok":false,"id":"t6","task":"Run the cargo tests for fsm_equiv.","runes":"[TEST:runner=cargo:target0=tests:target1=tests:target2=tests:target3=tests:target4=tests:target5=tests:target6=tests:target7=tests:","valid":false,"lint_clean":false,"done_when":{"passed":false,"failed":["valid: want true, got false","intents: want TEST in order, got none"]},"summary":"Line 1 is not a rune.","doubts":["stopped at the 48-token budget before the stream was complete","line 1: not a single [INTENT:key=value] op (brackets)","paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":48,"first_token_ms":1177,"ms":5665,"model":"SmolLM2-360M-Instruct"}}
+{"ok":true,"id":"t7","task":"[WORK:ticket=CR-7:repo=crates/rune-grammar:done_when=cargo_test_green:file0=crates/rune-grammar/src/fsm.rs]","runes":"[TEST:runner=cargo:target0=green]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"Name tests to run; the agent's own shell tool runs them: runner cargo, target0 green.","doubts":["paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":13,"first_token_ms":3427,"ms":4681,"model":"SmolLM2-360M-Instruct"}}
+{"ok":true,"id":"t8","task":"[WORK:ticket=CR-8:done_when=docs_updated:file0=README.md:file1=docs/DEMO.md]","runes":"[WORK:ticket=CR-8:done_when=docs_updated:file0=README.md:file1=docs/DEMO.md]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"A work order that points: ticket, repo, files, done condition: ticket CR-8, done_when docs_updated, file0 README.md, file1 docs/DEMO.md.","doubts":["the model wrote the task back unchanged","paths, symbols and patterns are the model's guesses; nothing was looked up or run"],"usage":{"tokens":37,"first_token_ms":2666,"ms":6305,"model":"SmolLM2-360M-Instruct"}}
+```
+
 ## Offline
 
 After one visit, the page reloaded with the network off (service worker for

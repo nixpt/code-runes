@@ -29,4 +29,6 @@ td.ok { color: var(--ok); } td.bad { color: var(--bad); }
 .lines code { word-break: break-all; }
 .examples { margin-top: 8px; display:flex; flex-wrap: wrap; gap:6px; }
 .examples button { background: transparent; color: var(--accent); font-size: 0.8rem; padding: 3px 8px; }
+#tasks-input { width:100%; padding:8px; font: 0.85rem ui-monospace, Menlo, Consolas, monospace; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; margin-bottom:8px; }
+#tasks-table pre { white-space: pre-wrap; word-break: break-all; margin: 4px 0 0; }
 footer { color: var(--muted); font-size: 0.85rem; }

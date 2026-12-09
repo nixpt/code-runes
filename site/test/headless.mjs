@@ -2,15 +2,11 @@
 //
 //   node test/headless.mjs [--bench] [--offline] [--model NAME] [--dtype q8]
 //
-// Env: CHROME (browser binary, default google-chrome-stable),
-//      PROFILE (Chrome user-data dir; reuse it so the model downloads once).
+// Env: CHROME, PROFILE (see harness.mjs).
 // Writes results/<model>-<dtype>.json and prints a summary.
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import puppeteer from "puppeteer-core";
+import { openPage, site } from "./harness.mjs";
 
-const site = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const model = opt("--model", "SmolLM2-360M-Instruct");
@@ -19,31 +15,11 @@ const port = Number(opt("--port", "8787"));
 const bench = args.includes("--bench");
 const offline = args.includes("--offline");
 const isolated = args.includes("--isolated");
-const chrome = process.env.CHROME ?? "/usr/bin/google-chrome-stable";
-const profile = process.env.PROFILE;
 
-const server = spawn(process.execPath, ["serve.mjs", String(port), ...(isolated ? ["--isolated"] : [])], {
-  cwd: site,
-  stdio: ["ignore", "pipe", "inherit"],
-});
-await new Promise((r) => server.stdout.once("data", r));
-
-const browser = await puppeteer.launch({
-  executablePath: chrome,
-  headless: true,
-  userDataDir: profile,
-  protocolTimeout: 0,
-  args: ["--no-first-run", "--no-default-browser-check", "--disable-gpu"],
-});
+const h = await openPage({ port, isolated });
+const { browser, page } = h;
 const out = { model, dtype, isolated, chrome: await browser.version() };
 try {
-  const page = await browser.newPage();
-  page.setDefaultTimeout(0);
-  page.on("console", (m) => {
-    if (m.type() === "error" || m.type() === "warn") console.error("[page]", m.text());
-  });
-  page.on("pageerror", (e) => console.error("[pageerror]", e.message));
-
   // Count bytes on the wire per origin.
   const cdp = await page.createCDPSession();
   await cdp.send("Network.enable");
@@ -59,7 +35,7 @@ try {
   const files = [];
   cdp.on("Network.requestServedFromCache", (e) => files.push([reqs.get(e.requestId) ?? e.requestId, "cache"]));
 
-  const url = `http://127.0.0.1:${port}/`;
+  const url = h.url;
   await page.goto(url, { waitUntil: "load" });
   await page.waitForFunction(() => window.codeRunes);
   out.crossOriginIsolated = await page.evaluate(() => self.crossOriginIsolated);
@@ -124,8 +100,7 @@ try {
     console.log("offline", JSON.stringify(out.offline));
   }
 } finally {
-  await browser.close();
-  server.kill();
+  await h.close();
   mkdirSync(`${site}/results`, { recursive: true });
   const f = `${site}/results/${model}-${dtype}${isolated ? "-isolated" : ""}.json`;
   writeFileSync(f, JSON.stringify(out, null, 1));

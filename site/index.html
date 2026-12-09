@@ -68,6 +68,24 @@
     <table id="bench-table" class="bench"></table>
   </section>
 
+  <section class="panel" id="tasks-panel">
+    <h2>Tasks</h2>
+    <p>Send tasks as JSON Lines, one per line: a request (in words, or a <code>WORK</code> rune) and a
+      mechanical <code>done_when</code>. Each gets one JSON report: the runes, whether they are valid and
+      canonical, whether <code>done_when</code> passed, a plain-words summary and doubts. Runes are only
+      written, never run. Paste below, drop a <code>.jsonl</code> file on the box, or choose one.
+      Format: <a href="https://github.com/nixpt/code-runes#send-tasks">README</a>.</p>
+    <textarea id="tasks-input" rows="6" spellcheck="false"
+      placeholder='{"id":"t1","task":"Where is parse_line defined?","done_when":{"type":"runes","valid":true,"intents":["DEF"]}}'></textarea>
+    <div class="row">
+      <input id="tasks-file" type="file" accept=".jsonl,.json,.txt">
+      <button id="tasks-example" type="button">Example tasks</button>
+      <button id="tasks-run">Run tasks</button>
+      <a id="tasks-download" download="reports.jsonl" hidden>Download reports.jsonl</a>
+    </div>
+    <table id="tasks-table" class="bench"></table>
+  </section>
+
   <footer>
     <p><b>Model:</b> <a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct">SmolLM2</a>
       by Hugging Face, Apache-2.0, fetched at runtime from huggingface.co and never bundled here.

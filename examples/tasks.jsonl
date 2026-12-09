@@ -1,0 +1,8 @@
+{"id":"t1","task":"Find where MAX_PARAMS is defined and every place it is used.","done_when":{"type":"runes","valid":true,"intents":["DEF","REFS"]},"budget":{"max_tokens":64,"max_runes":3}}
+{"id":"t2","task":"Where is the function parse_line defined?","done_when":{"type":"runes","valid":true,"lint_clean":true,"intents":["DEF"]}}
+{"id":"t3","task":"Read lines 1-40 of crates/rune-grammar/src/fsm.rs and the Cargo.toml file.","done_when":{"type":"runes","valid":true,"intents":["READ"]}}
+{"id":"t4","task":"Search the Rust files for TODO.","done_when":{"type":"runes","valid":true,"intents":["GREP"]},"budget":{"max_tokens":48,"max_runes":1}}
+{"id":"t5","task":"Outline crates/code-runes/src/exec.rs.","done_when":{"type":"runes","valid":true,"lint_clean":true,"intents":["OUTLINE"]}}
+{"id":"t6","task":"Run the cargo tests for fsm_equiv.","done_when":{"type":"runes","valid":true,"intents":["TEST"]},"budget":{"max_tokens":48,"max_runes":2}}
+{"id":"t7","task":"[WORK:ticket=CR-7:repo=crates/rune-grammar:done_when=cargo_test_green:file0=crates/rune-grammar/src/fsm.rs]","done_when":{"type":"runes","valid":true}}
+{"id":"t8","task":"[WORK:ticket=CR-8:done_when=docs_updated:file0=README.md:file1=docs/DEMO.md]","done_when":{"type":"runes","valid":true,"lint_clean":true}}

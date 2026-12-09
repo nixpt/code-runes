@@ -21,5 +21,5 @@ for f in LICENSE; do
   cp "$nm/@huggingface/transformers/$f" "$here/vendor/transformers.LICENSE" 2>/dev/null || true
   cp "$nm/onnxruntime-web/$f" "$here/vendor/onnxruntime-web.LICENSE" 2>/dev/null || true
 done
-cp "$root/docs/demo-prompts.txt" "$here/"
+cp "$root/docs/demo-prompts.txt" "$root/examples/tasks.jsonl" "$here/"
 ls -l "$here/pkg" "$here/vendor"

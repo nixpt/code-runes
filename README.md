@@ -26,7 +26,7 @@ plugin/               Claude Code plugin: MCP server config + skill
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
-examples/             rune streams, a CAISON order and a CAISON config
+examples/             rune streams, a CAISON order, a CAISON config and task JSONL
 docs/                 user docs, release steps, measurement
 crates/rune-grammar-wasm  the grammar engine for the browser (validator + token mask)
 site/                 in-browser demo: a small model writes rune streams, confined by the engine
@@ -142,6 +142,42 @@ The model weights are fetched from Hugging Face by the browser on first use
 and cached there; nothing model-related is committed. Results of the
 headless run (`--model SmolLM2-135M-Instruct` for the light model) are in
 [docs/DEMO.md](docs/DEMO.md).
+
+## Send tasks
+
+The demo's model also takes tasks as JSON Lines, one task per line, and
+answers each with one JSON report line, in the same order. Runes are only
+written, never run.
+
+```json
+{"id":"t1","task":"find where MAX_PARAMS is defined and used","done_when":{"type":"runes","valid":true,"intents":["DEF","REFS"]},"budget":{"max_tokens":64,"max_runes":3},"model":"360M"}
+```
+
+- `task`: the request in words, or a rune (such as a `WORK` rune), passed
+  to the model unchanged.
+- `done_when` (required): `"type":"runes"` with any of `valid` (bool),
+  `lint_clean` (bool) and `intents` (these intents appear in the stream
+  in this order; other runes may come before, between or after). Nothing
+  free-form; an unknown key refuses the task.
+- `budget` (optional): `max_tokens` 1..256 (default 64), `max_runes` 1..6
+  (default 3). `model` (optional): `135M` or `360M` (default 360M).
+
+```json
+{"ok":true,"id":"t1","task":"...","runes":"[DEF:...]\n[REFS:...]","valid":true,"lint_clean":true,"done_when":{"passed":true,"failed":[]},"summary":"<the stream in plain words>","doubts":["..."],"usage":{"tokens":23,"first_token_ms":700,"ms":1800,"model":"SmolLM2-360M-Instruct"}}
+```
+
+`ok` is whether `done_when` passed. A task refused at intake gets
+`"ok":false` and the reason in `blocked`. Two doors, one engine
+(`site/tasks.js`):
+
+- the page's **Tasks** panel: paste or drop a `.jsonl` file, run, download
+  `reports.jsonl`;
+- headless: `node site/run-tasks.mjs [--model 135M|360M] tasks.jsonl > reports.jsonl`
+  (reports on stdout, logs on stderr; exit 0 when every task passed, 1
+  when any did not, 2 when the run failed).
+
+[examples/tasks.jsonl](examples/tasks.jsonl) has 8 tasks; the 360M
+model's reports for them are in [docs/DEMO.md](docs/DEMO.md).
 
 ## Install
 

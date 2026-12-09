@@ -52,7 +52,7 @@ jobs:
         run: |
           mkdir _site
           cd site
-          cp index.html style.css app.js engine.js sw.js demo-prompts.txt ../_site/
+          cp index.html style.css app.js engine.js tasks.js sw.js demo-prompts.txt tasks.jsonl ../_site/
           cp -r pkg vendor ../_site/
           ls -lR ../_site
       - uses: actions/upload-pages-artifact@v5
