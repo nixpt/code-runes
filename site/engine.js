@@ -224,7 +224,7 @@ export function buildMessages(spec, request) {
 // ------------------------------------------------------------------ model
 
 export class Demo {
-  static async load({ model = "SmolLM2-135M-Instruct", dtype = "q8", progress } = {}) {
+  static async load({ model = "SmolLM2-360M-Instruct", dtype = "q8", progress } = {}) {
     const t0 = performance.now();
     const runes = await Runes.load();
     runes.setGrammar(GRAMMAR_CODE);

@@ -20,16 +20,17 @@
   </header>
 
   <section class="panel" id="load-panel">
+    <fieldset class="models">
+      <legend>Model</legend>
+      <label><input type="radio" name="model" value="SmolLM2-360M-Instruct" checked>
+        <b>SmolLM2-360M-Instruct</b> (default): 367 MB download, picks the right rune far more often</label>
+      <label><input type="radio" name="model" value="SmolLM2-135M-Instruct">
+        <b>SmolLM2-135M-Instruct</b> (light): 139 MB download, about twice as fast, weaker answers</label>
+    </fieldset>
     <div class="row">
-      <label>Model
-        <select id="model">
-          <option value="SmolLM2-135M-Instruct" selected>SmolLM2-135M-Instruct (8-bit, about 137 MB)</option>
-          <option value="SmolLM2-360M-Instruct">SmolLM2-360M-Instruct (8-bit, about 365 MB)</option>
-        </select>
-      </label>
       <button id="load">Load model</button>
     </div>
-    <p class="note">The weights download once from Hugging Face and stay in your browser's cache;
+    <p class="note">Both are 8-bit. The weights download once from Hugging Face and stay in your browser's cache;
       after that the page works offline. The model runs on the CPU (WebAssembly).</p>
     <progress id="progress" max="100" value="0" hidden></progress>
     <p id="status" class="status">Model not loaded.</p>

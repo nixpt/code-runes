@@ -117,9 +117,10 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 
 ## In-browser demo
 
-`site/` is a static page where SmolLM2 (135M or 360M, Instruct) turns a coding
-request into a rune stream, running entirely in the browser on the CPU
-(transformers.js on ONNX Runtime Web). With confinement on, `rune-grammar`
+`site/` is a static page where SmolLM2-360M-Instruct (the default; 367 MB
+download) or SmolLM2-135M-Instruct (the light option; 139 MB) turns a
+coding request into a rune stream, running entirely in the browser on the
+CPU (transformers.js on ONNX Runtime Web). With confinement on, `rune-grammar`
 compiled to WebAssembly masks every token the grammar would reject: it walks
 the model's token byte table as a trie from the current `Fsm` state, and end
 of sequence is allowed only after a complete rune. The prompt's grammar
@@ -133,9 +134,14 @@ node serve.mjs                          # http://127.0.0.1:8787/
 node test/headless.mjs --bench --offline   # headless Chrome: load, latency, 30-prompt compare
 ```
 
+On 30 requests, confined, greedy decoding: the 360M model wrote 30/30
+valid streams (27 canonical, 22 with the expected intent); the 135M model
+27/30 (24, 9). Unconfined, the same models managed 14/30 and 8/30 valid.
+
 The model weights are fetched from Hugging Face by the browser on first use
 and cached there; nothing model-related is committed. Results of the
-headless run are in [docs/DEMO.md](docs/DEMO.md).
+headless run (`--model SmolLM2-135M-Instruct` for the light model) are in
+[docs/DEMO.md](docs/DEMO.md).
 
 ## Install
 

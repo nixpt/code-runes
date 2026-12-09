@@ -1,7 +1,9 @@
 # In-browser demo: measured
 
 `site/` runs SmolLM2 in the browser and confines it with `rune-grammar`
-compiled to WebAssembly. Numbers below are from `node site/test/headless.mjs
+compiled to WebAssembly. The page loads SmolLM2-360M-Instruct by default
+and offers SmolLM2-135M-Instruct as the light option (139 MB instead of
+367 MB, about twice as fast, weaker answers). Numbers below are from `node site/test/headless.mjs
 --bench --offline` in headless Chrome 2026-12 on a 32-core x86 Linux box, no
 GPU, served by `site/serve.mjs` without COOP/COEP headers (like GitHub Pages),
 so ONNX Runtime Web runs on **one CPU thread**.
@@ -26,12 +28,12 @@ prefills its own ~18 tokens.
 |---|---:|---:|
 | model files downloaded (first visit) | 139.3 MB | 366.7 MB |
 | load, first visit (download + session) | 7.0 s | 14.5 s |
-| load, cached (later visits) | 0.8-1.0 s | not measured |
+| load, cached (later visits) | 0.8-1.0 s | 1.1 s |
 | prompt prefix prefill, once per load | 12.2 s | 23.2 s |
 | first token, mean over 60 runs | 0.68 s | 1.23 s |
 | first token without the prefix cache | 12.3 s | 23.4 s |
 | decode speed, mean | 20 tokens/s | 10 tokens/s |
-| grammar mask, per token | 1.4 ms | 1.3 ms |
+| grammar mask, per token | 1.7 ms | 1.6 ms |
 
 Page without the model: 27.7 MB raw, 6.8 MB gzipped, almost all of it the
 ONNX Runtime wasm (26.9 MB). The rune-grammar module is 121 KB (43 KB gzipped).
@@ -48,16 +50,39 @@ intent.
 
 | model | arm | valid | lint-clean | intent matches |
 |---|---|---:|---:|---:|
-| 135M | confined | 27/30 | 24/30 | 9/30 |
-| 135M | unconfined | 8/30 | 8/30 | 2/30 |
-| 360M | confined | 28/30 | 23/30 | 22/30 |
-| 360M | unconfined | 14/30 | 14/30 | 12/30 |
+| 360M (default) | confined | 30/30 | 27/30 | 22/30 |
+| 360M (default) | unconfined | 14/30 | 14/30 | 12/30 |
+| 135M (light) | confined | 27/30 | 24/30 | 9/30 |
+| 135M (light) | unconfined | 8/30 | 8/30 | 2/30 |
 
-Every confined failure is a 64-token cutoff: the model kept repeating a key
-(`span0..span7=main.rs`, `symbol=..:symbol=..`) and ran out of budget before
-`]`. The byte FSM admits repeated fixed keys (only `lint` rejects them), so
-confinement cannot stop that loop today. The 135M model's intent errors are
-mostly `GREP` for everything; the 360M model follows the examples far better.
+### Before and after the repeated-key fix
+
+The first run of this comparison used a grammar whose byte FSM admitted a
+repeated fixed key (`symbol=..:symbol=..`) or list index (`span0=..:span0=..`);
+only `lint` rejected them. The grammar now refuses both, in the validator
+and the FSM, for every pack, and list keys must count up from 0. Same
+prompts, same greedy decoding, confined arm:
+
+| model | valid before | valid after | lint-clean before | lint-clean after | intent before | intent after |
+|---|---:|---:|---:|---:|---:|---:|
+| 360M | 28/30 | 30/30 | 23/30 | 27/30 | 22/30 | 22/30 |
+| 135M | 27/30 | 27/30 | 24/30 | 24/30 | 9/30 | 9/30 |
+
+For the 360M model the fix closed both failures: its two key-repeat
+loops became complete runes (`[REFS:symbol=lib:max=10:scope=lib]` instead
+of `symbol=` repeated until the cap, `[DEF:symbol=..:scope=..:kind=fn]`
+likewise), and four runes that had repeated a key or skipped list indices
+(`scope=..:scope=..`, `span0=..:span100=..`) came out canonical. Its 3
+lint notes left are field order (2) and span syntax (1).
+
+The 135M model did not move. Its 3 failures, before and after, are
+64-token cutoffs in a loop the grammar allows: new list items with the
+same value (`span0=main.rs:span1=main.rs:...:span8=main.rs`), which the
+earlier note here wrongly counted as repeated keys. The 12-param cap ends
+that loop only after the token budget; a repeated-value rule would be a
+lint-level policy, not grammar, so it is left out. Its intent errors are
+mostly `GREP` or `READ` for everything; the 360M model follows the
+examples far better. The unconfined arm did not change (no mask).
 
 ## Offline
 

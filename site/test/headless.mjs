@@ -13,7 +13,7 @@ import puppeteer from "puppeteer-core";
 const site = fileURLToPath(new URL("..", import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
-const model = opt("--model", "SmolLM2-135M-Instruct");
+const model = opt("--model", "SmolLM2-360M-Instruct");
 const dtype = opt("--dtype", "q8");
 const port = Number(opt("--port", "8787"));
 const bench = args.includes("--bench");

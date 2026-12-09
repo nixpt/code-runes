@@ -26,7 +26,7 @@ async function load() {
   const files = new Map();
   try {
     demo = await Demo.load({
-      model: $("model").value,
+      model: document.querySelector('input[name="model"]:checked').value,
       progress: (p) => {
         if (p.status === "progress" && p.total) {
           files.set(p.file, [p.loaded, p.total]);
