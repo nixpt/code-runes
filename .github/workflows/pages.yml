@@ -1,0 +1,73 @@
+name: pages
+
+# Builds the in-browser demo (site/) and deploys it to GitHub Pages.
+# Pages must be switched on once, in the repository settings: Pages,
+# Source: GitHub Actions (see docs/RELEASING.md). No secret is needed: the
+# deploy uses the workflow's own OIDC token.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push waits instead of cancelling a
+# deployment that is already running.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Pinned so the wasm module is reproducible; bump on purpose.
+  RUST_TOOLCHAIN: "1.100.0"
+  NODE_VERSION: "26.14.0"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Install the page's runtime (pinned by site/package-lock.json)
+        working-directory: site
+        run: npm ci
+      - name: Build the rune-grammar wasm and the vendor files
+        run: sh site/build.sh
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          CARGO_BUILD_JOBS: 2
+      - name: Assemble the served files
+        run: |
+          mkdir _site
+          cd site
+          cp index.html style.css app.js engine.js sw.js demo-prompts.txt ../_site/
+          cp -r pkg vendor ../_site/
+          ls -lR ../_site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

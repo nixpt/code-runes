@@ -8,7 +8,7 @@ root=$(cd "$here/.." && pwd)
 target=${CARGO_TARGET_DIR:-$root/target}
 jobs=${CARGO_BUILD_JOBS:-2}
 
-(cd "$root" && CARGO_TARGET_DIR="$target" cargo build -j "$jobs" -p rune-grammar-wasm \
+(cd "$root" && CARGO_TARGET_DIR="$target" cargo build --locked -j "$jobs" -p rune-grammar-wasm \
   --target wasm32-unknown-unknown --profile wasm)
 mkdir -p "$here/pkg" "$here/vendor"
 cp "$target/wasm32-unknown-unknown/wasm/rune_grammar_wasm.wasm" "$here/pkg/"

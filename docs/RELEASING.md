@@ -92,3 +92,35 @@ So for 0.1.0 the owner of the crates.io account does this by hand:
    also proves the workflow path.
 
 From then on, releases go through the workflow only.
+
+## The demo page: GitHub Pages
+
+`.github/workflows/pages.yml` builds `site/` and deploys it to GitHub
+Pages on every push to `main`, and by hand (`gh workflow run pages.yml`).
+It needs no secret: the deploy job authenticates with the workflow's own
+OIDC token (`pages: write`, `id-token: write`).
+
+The build job does what `site/build.sh` does, with a pinned Rust
+toolchain (`RUST_TOOLCHAIN` in the workflow) and the
+`wasm32-unknown-unknown` target: `npm ci` in `site/` (versions pinned by
+`site/package-lock.json`), then `sh site/build.sh`, which builds the
+rune-grammar wasm module with the `wasm` profile and copies the
+transformers.js and ONNX Runtime Web files into `site/vendor/`. Only the
+served files go into the Pages artifact (no `node_modules`, tests or
+results). The model weights are never part of it; browsers fetch them
+from Hugging Face.
+
+Pages must be switched on once, by the owner, after the repository is
+public (Pages on a private repository needs a paid plan): repository
+Settings, Pages, Build and deployment, **Source: GitHub Actions**. Until
+then the deploy job fails with a "Pages not enabled" error while the
+build job still passes. After switching it on, run the workflow by hand
+once; the page appears at the `homepage` URL in the root `Cargo.toml`
+(`https://nixpt.github.io/code-runes/`).
+
+To check the build locally the way the workflow runs it:
+
+```sh
+cd site && npm ci && cd ..
+CARGO_TARGET_DIR=target CARGO_BUILD_JOBS=2 sh site/build.sh
+```
