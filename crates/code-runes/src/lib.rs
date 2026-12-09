@@ -10,6 +10,8 @@
 //! CAISON input (orders and config, via the `caison` crate), the CLI and
 //! the MCP server.
 
+#![warn(missing_docs)]
+
 pub mod caison_io;
 pub mod exec;
 pub mod mcp;

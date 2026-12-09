@@ -24,8 +24,10 @@ use crate::Grammar;
 /// Index of an intent in the grammar: (pack, intent).
 type Ix = (u8, u8);
 
+/// Where the automaton is inside a rune line.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum State {
+    /// Nothing read yet (optional leading spaces or tabs allowed).
     Init,
     /// Uppercase prefix of at least one intent name.
     Name(String),
@@ -40,13 +42,20 @@ pub enum State {
     /// unbounded), and the value so far when the field's kind is checked
     /// by the grammar (empty otherwise, so the state set stays small).
     Value {
+        /// The intent.
         ix: Ix,
+        /// Params including this one.
         n: u8,
+        /// Field index in the intent.
         fi: u8,
+        /// Token length so far.
         len: u16,
+        /// Value so far, for grammar-checked kinds.
         prefix: String,
     },
+    /// A complete rune; only end of sequence may follow.
     Done,
+    /// A byte was rejected; nothing may follow.
     Error,
 }
 
@@ -58,6 +67,7 @@ pub struct Fsm {
 }
 
 impl Fsm {
+    /// A fresh automaton at the start of a line.
     pub fn new(grammar: Grammar) -> Self {
         Fsm {
             grammar,
@@ -65,10 +75,12 @@ impl Fsm {
         }
     }
 
+    /// The current state.
     pub fn state(&self) -> &State {
         &self.state
     }
 
+    /// Go back to the start of a line.
     pub fn reset(&mut self) {
         self.state = State::Init;
     }
@@ -78,6 +90,7 @@ impl Fsm {
         self.state == State::Done
     }
 
+    /// A byte was rejected; the line can no longer be a rune.
     pub fn is_error(&self) -> bool {
         self.state == State::Error
     }

@@ -23,6 +23,13 @@
 //! assert!(rune_grammar::Fsm::accepts(&g, "[SEARCH:target=coffee shop]"));
 //! ```
 
+#![warn(missing_docs)]
+
+// The README's Rust example runs as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 pub mod codec;
 pub mod fsm;
 pub mod spec;
@@ -70,6 +77,7 @@ impl Grammar {
         Grammar { packs }
     }
 
+    /// The packs, in lookup order.
     pub fn packs(&self) -> &'static [&'static Pack] {
         self.packs
     }

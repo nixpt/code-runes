@@ -18,6 +18,7 @@ use walkdir::WalkDir;
 /// Limits and the working root.
 #[derive(Debug, Clone)]
 pub struct Config {
+    /// Every path is resolved inside this directory.
     pub root: PathBuf,
     /// Default hit cap for GREP and REFS when `max` is absent.
     pub max_hits: usize,
@@ -32,6 +33,8 @@ pub struct Config {
 }
 
 impl Config {
+    /// Defaults: 50 hits, 200 list entries, 400 lines per unranged READ,
+    /// 2 MiB per file, and the usual build and dependency directories skipped.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Config {
             root: root.into(),
@@ -50,15 +53,22 @@ impl Config {
 /// The outcome of one rune line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpResult {
+    /// 1-based line number in the stream.
     pub line: usize,
+    /// The rune in canonical form (or the raw line if it did not parse).
     pub rune: String,
+    /// Whether it ran.
     pub status: Status,
+    /// The result text, or why it failed or was not run.
     pub body: String,
 }
 
+/// How one rune line ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
+    /// Executed; `body` holds the results.
     Ok,
+    /// Did not parse, or failed (bad path, refused path, ...).
     Error,
     /// Not executed by design (write, shell, cognitive, message).
     NotRun,
