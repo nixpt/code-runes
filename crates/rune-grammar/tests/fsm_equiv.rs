@@ -135,18 +135,30 @@ fn gen_line(rng: &mut Rng, g: &Grammar) -> String {
         _ => intent.name,
     });
     let n = rng.below(15);
+    // Items written so far per field, so list keys are mostly the next
+    // index (accepted) and sometimes a repeat, a gap or a bad spelling.
+    let mut count = vec![0usize; intent.fields.len()];
     for _ in 0..n {
         s.push(':');
-        let f = rng.pick(intent.fields);
-        let key = match (rng.below(10), f) {
+        let fi = rng.below(intent.fields.len());
+        let key = match (rng.below(10), &intent.fields[fi]) {
             (0, _) => rng
                 .pick_str(&["", "bogus", "step", "target", "x1", "Key", "span"])
                 .to_string(),
             (_, rune_grammar::Field::One { name, .. }) => name.to_string(),
             (_, rune_grammar::Field::List { stem, .. }) => {
-                format!("{stem}{}", rng.pick_str(&["0", "1", "12", "007", ""]))
+                let c = count[fi];
+                let idx = match rng.below(10) {
+                    0 => c.saturating_sub(1).to_string(),
+                    1 => (c + 1).to_string(),
+                    2 => format!("0{c}"),
+                    3 => rng.pick_str(&["0", "1", "12", "007", ""]).to_string(),
+                    _ => c.to_string(),
+                };
+                format!("{stem}{idx}")
             }
         };
+        count[fi] += 1;
         s.push_str(&key);
         if rng.below(20) != 0 {
             s.push('=');
@@ -188,12 +200,30 @@ fn mutate(rng: &mut Rng, s: String) -> String {
     chars.into_iter().collect()
 }
 
+/// Does the line repeat a `key=` (a fixed key twice, or a list index twice)?
+fn has_repeat(s: &str) -> bool {
+    let Some(inner) = s.trim_start().strip_prefix('[') else {
+        return false;
+    };
+    let mut seen = std::collections::HashSet::new();
+    inner
+        .trim_end_matches(']')
+        .split(':')
+        .skip(1)
+        .filter_map(|p| p.split_once('=').map(|(k, _)| k))
+        .any(|k| !seen.insert(k))
+}
+
 fn check(g: Grammar, seed: u64, cases: usize) -> (usize, usize) {
     let mut rng = Rng(seed);
     let (mut acc, mut rej) = (0, 0);
+    let mut dup_fixed = 0;
     for _ in 0..cases {
         let s = gen_line(&mut rng, &g);
         let v = parse_line(&g, &s).is_ok();
+        if v {
+            dup_fixed += usize::from(has_repeat(&s));
+        }
         let f = Fsm::accepts(&g, &s);
         assert_eq!(v, f, "validator={v} fsm={f} on {s:?}");
         if v {
@@ -202,6 +232,7 @@ fn check(g: Grammar, seed: u64, cases: usize) -> (usize, usize) {
             rej += 1
         }
     }
+    assert_eq!(dup_fixed, 0, "the validator accepted a repeated key");
     (acc, rej)
 }
 
@@ -256,4 +287,82 @@ fn fsm_equals_validator_on_every_short_string_over_a_tiny_alphabet() {
         }
         frontier = next;
     }
+}
+
+#[test]
+fn repeated_keys_are_refused_by_both_in_every_pack() {
+    static DEMO_AND_CORE: [&Pack; 2] = [&DEMO, &rune_grammar::CORE];
+    for (g, lines) in [
+        (
+            Grammar::core(),
+            &[
+                "[ASK:question=a:question=b]",
+                "[SEARCH:target=x:constraint=y:target=z]",
+                "[PLAN:goal=g:step0=a:step0=a]",
+                "[PLAN:goal=g:step0=a:step2=a]",
+                "[COMPARE:subject0=a:criterion0=c:subject0=b]",
+            ][..],
+        ),
+        (
+            Grammar::code(),
+            &[
+                "[READ:span0=a:span0=b]",
+                "[READ:span0=main.rs:span1=main.rs:span1=main.rs]",
+                "[DEF:symbol=a:kind=fn:symbol=a]",
+                "[REPORT:gate=green:gate=green]",
+                "[TEST:runner=cargo:target0=a:target00=b]",
+            ][..],
+        ),
+        (
+            Grammar::new(&DEMO_AND_CORE),
+            &["[MOVE:speed=1:speed=2]", "[MOVE:speed=1:tag0=a:tag0=b]"][..],
+        ),
+    ] {
+        for l in lines {
+            assert!(parse_line(&g, l).is_err(), "validator accepted {l:?}");
+            assert!(!Fsm::accepts(&g, l), "fsm accepted {l:?}");
+        }
+    }
+}
+
+#[test]
+fn fsm_equals_validator_on_every_short_key_sequence() {
+    // Exhaustive over every sequence of up to 5 atoms: two intents, their
+    // fixed keys, list keys in and out of sequence, and delimiters. This
+    // covers every way to repeat a key within that length.
+    let g = Grammar::core();
+    let atoms = [
+        "[PLAN",
+        "[ASK",
+        ":goal=",
+        ":question=",
+        ":scope=",
+        ":step0=",
+        ":step1=",
+        ":step2=",
+        ":step00=",
+        "x",
+        "]",
+        ":",
+    ];
+    let mut frontier = vec![String::new()];
+    let (mut acc, mut total) = (0, 0);
+    for _ in 0..5 {
+        let mut next = Vec::new();
+        for s in &frontier {
+            for a in atoms {
+                let t = format!("{s}{a}");
+                let v = parse_line(&g, &t).is_ok();
+                assert_eq!(v, Fsm::accepts(&g, &t), "{t:?}");
+                if v {
+                    assert!(!has_repeat(&t), "accepted a repeated key: {t:?}");
+                    acc += 1;
+                }
+                total += 1;
+                next.push(t);
+            }
+        }
+        frontier = next;
+    }
+    assert!(acc > 25 && total > 200_000, "acc={acc} total={total}");
 }

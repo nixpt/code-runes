@@ -51,7 +51,8 @@ to read or write. Glyph lines are an optional rendering for people.
 - Optional spaces or tabs before `[`; nothing after `]`.
 - At most 12 `key=value` pairs per op.
 - Keys come from the intent's spec: a fixed name (`target`) or a list stem
-  plus an index (`step0`, `step1`, ...).
+  plus an index (`step0`, `step1`, ...). A fixed key appears at most once;
+  list indices count from 0 in order, without gaps or repeats.
 - The **core** pack (the 11 reasoning intents `SEARCH PLAN REASON COMPARE
   VERIFY REFLECT RECALL CREATE EXECUTE ASK SUMMARIZE`) uses text values: any
   byte `>= 0x20` except `:` `[` `]`. This is unchanged from the existing core
@@ -92,10 +93,10 @@ enforces kinds (`typed`). The same code serves every pack:
 - `parse_line` / `parse_stream`: the validator.
 - `encode` and `Op::to_compact`: the writer, always in canonical order.
 - `Fsm`: a byte-level automaton that admits exactly what `parse_line`
-  accepts. Use `allowed_bytes()` to mask a decoder and force end of sequence
+  accepts, so it never offers a key that is already used. Use `allowed_bytes()` to mask a decoder and force end of sequence
   when `is_done()`.
-- `lint`: canonical form (field order, contiguous list indices, required
-  fields, value kinds) above the grammar.
+- `lint`: canonical form (field order, required fields, value kinds)
+  above the grammar.
 - `glyph_line`: optional human-facing rendering.
 
 Another vocabulary plugs in by writing a `Pack` table and building

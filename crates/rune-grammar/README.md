@@ -32,10 +32,11 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 
 - `parse_line` / `parse_stream`: the validator.
 - `encode` and `Op::to_compact`: the writer, always in canonical field order.
-- `Fsm`: admits exactly what `parse_line` accepts. Mask a decoder with
-  `allowed_bytes()` and stop when `is_done()`.
-- `lint`: canonical form above the grammar (field order, contiguous list
-  indices, required fields, value kinds).
+- `Fsm`: admits exactly what `parse_line` accepts, so it never offers a
+  key that is already used. Mask a decoder with `allowed_bytes()` and stop
+  when `is_done()`.
+- `lint`: canonical form above the grammar (field order, required fields,
+  value kinds).
 - `glyph_line`: an optional rendering for people.
 - Two packs: `CORE` (the 11 reasoning intents, free text values) and `CODE`
   (coding lookups, typed token values). `Grammar::core()`,

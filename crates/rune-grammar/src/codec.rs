@@ -82,6 +82,21 @@ pub enum ParseError {
         /// The offending key.
         key: String,
     },
+    /// A fixed key appears a second time.
+    DuplicateKey {
+        /// The intent.
+        intent: String,
+        /// The repeated key.
+        key: String,
+    },
+    /// A list key is not the next index of its list. List keys count from
+    /// 0 in the order they appear, without gaps, repeats or leading zeros.
+    ListIndex {
+        /// The offending key.
+        key: String,
+        /// The key the list needed here.
+        expected: String,
+    },
     /// More than [`crate::MAX_PARAMS`] params.
     TooManyParams(usize),
     /// The value breaks the pack's value class or a grammar-checked kind.
@@ -104,6 +119,12 @@ impl fmt::Display for ParseError {
             ParseError::MalformedParam(p) => write!(f, "malformed param {p:?} (want key=value)"),
             ParseError::UnknownKey { intent, key } => {
                 write!(f, "{intent} has no key {key:?}")
+            }
+            ParseError::DuplicateKey { intent, key } => {
+                write!(f, "{intent} repeats key {key:?}; each key appears once")
+            }
+            ParseError::ListIndex { key, expected } => {
+                write!(f, "list key {key:?} out of sequence; want {expected:?}")
             }
             ParseError::TooManyParams(n) => {
                 write!(f, "{n} params; at most {MAX_PARAMS} allowed")
@@ -152,7 +173,10 @@ pub(crate) fn is_token_byte(b: u8) -> bool {
 ///
 /// Rules: optional leading spaces/tabs, then `[`, an intent name, then
 /// `:key=value` pairs (at most [`MAX_PARAMS`]), then `]` and nothing after.
-/// In a typed pack, bool, enum and int-range fields must also hold a value
+/// A fixed key appears at most once. List keys count from 0 in the order
+/// they appear (`step0`, then `step1`, ...): no gaps, repeats or leading
+/// zeros. Keys of different fields may come in any order ([`lint`] checks
+/// the canonical order). In a typed pack, bool, enum and int-range fields must also hold a value
 /// of their type (compared on the wire form, before percent-decoding).
 pub fn parse_line(g: &Grammar, line: &str) -> Result<Op, ParseError> {
     let line = line.trim_start_matches([' ', '\t']);
@@ -173,16 +197,38 @@ pub fn parse_line(g: &Grammar, line: &str) -> Result<Op, ParseError> {
         .ok_or_else(|| ParseError::UnknownIntent(name.to_string()))?;
 
     let mut params = Vec::new();
+    let mut used = vec![0usize; intent.fields.len()];
     for seg in segs {
         let (k, v) = seg
             .split_once('=')
             .ok_or_else(|| ParseError::MalformedParam(seg.to_string()))?;
-        let Some((fi, _)) = intent.field_for_key(k) else {
+        let Some((fi, idx)) = intent.field_for_key(k) else {
             return Err(ParseError::UnknownKey {
                 intent: name.to_string(),
                 key: k.to_string(),
             });
         };
+        match idx {
+            None if used[fi] > 0 => {
+                return Err(ParseError::DuplicateKey {
+                    intent: name.to_string(),
+                    key: k.to_string(),
+                })
+            }
+            None => {}
+            Some(_) => {
+                // Compare the spelling, not the number: `step00` and
+                // `step01` are not `step0` and `step1`.
+                let expected = format!("{}{}", intent.fields[fi].key(), used[fi]);
+                if k != expected {
+                    return Err(ParseError::ListIndex {
+                        key: k.to_string(),
+                        expected,
+                    });
+                }
+            }
+        }
+        used[fi] += 1;
         check_value(pack.values, v).map_err(|reason| ParseError::BadValue {
             key: k.to_string(),
             reason,
@@ -487,6 +533,9 @@ fn check_path(p: &str) -> Result<(), String> {
 /// Canonical-form checks for a parsed op: field order, duplicate keys,
 /// list indices contiguous from 0, required fields, list minimums, and
 /// value kinds (bool, int, path, span, closed sets). Empty means canonical.
+///
+/// [`parse_line`] already refuses duplicate keys and list indices out of
+/// sequence; those two checks matter only for an [`Op`] built by hand.
 pub fn lint(g: &Grammar, op: &Op) -> Vec<Lint> {
     let Some((pack, spec)) = g.intent(&op.intent) else {
         return vec![Lint {
@@ -708,6 +757,15 @@ mod tests {
             "[SEARCH:target=a[b]",
             "[SEARCH:target=tab\there]",
             "[SUMMARISE:input0=x]",
+            // Repeated keys and list keys out of sequence.
+            "[SEARCH:target=x:target=y]",
+            "[SEARCH:target=x:constraint=a:constraint=b]",
+            "[PLAN:goal=x:step0=a:step0=b]",
+            "[PLAN:goal=x:step1=a]",
+            "[PLAN:goal=x:step0=a:step2=b]",
+            "[PLAN:goal=x:step1=b:step0=a]",
+            "[PLAN:goal=x:step007=y]",
+            "[PLAN:goal=x:step00=y]",
         ] {
             assert!(parse_line(&g, bad).is_err(), "accepted {bad:?}");
         }
@@ -729,7 +787,8 @@ mod tests {
             "[SEARCH:target=]",
             "[SEARCH:target=a=b]",
             "[SEARCH:target=caf\u{e9} \u{5496}\u{5561}]",
-            "[PLAN:goal=x:step007=y]",
+            "[PLAN:step0=a:goal=x:step1=b]",
+            "[COMPARE:criterion0=c:subject0=a:criterion1=d:subject1=b]",
         ] {
             assert!(parse_line(&g, ok).is_ok(), "rejected {ok:?}");
         }
@@ -738,16 +797,53 @@ mod tests {
     #[test]
     fn lint_flags_non_canonical_but_grammatical() {
         let g = core();
-        let op = parse_line(&g, "[PLAN:step1=b:goal=x:step0=a]").unwrap();
+        let op = parse_line(&g, "[PLAN:step0=a:goal=x:step1=b]").unwrap();
         let l = lint(&g, &op);
-        assert!(l.iter().any(|l| l.message.contains("list index 1")));
         assert!(l.iter().any(|l| l.message.contains("canonical order")));
+        // Duplicates and index gaps cannot be parsed; lint still reports
+        // them on an op built by hand.
+        let op = Op {
+            intent: "PLAN".into(),
+            params: vec![
+                ("goal".into(), "x".into()),
+                ("goal".into(), "y".into()),
+                ("step1".into(), "b".into()),
+            ],
+        };
+        let l = lint(&g, &op);
+        assert!(l.iter().any(|l| l.message.contains("duplicate key")));
+        assert!(l.iter().any(|l| l.message.contains("list index 1")));
         let op = parse_line(&g, "[EXECUTE:task=x:async=maybe]").unwrap();
         assert!(lint(&g, &op)
             .iter()
             .any(|l| l.message.contains("true or false")));
         let op = parse_line(&g, "[REFLECT:subject=x]").unwrap();
         assert!(lint(&g, &op).iter().any(|l| l.message.contains("required")));
+    }
+
+    #[test]
+    fn repeated_keys_are_refused_in_every_pack() {
+        let g = Grammar::core_and_code();
+        assert!(matches!(
+            parse_line(&g, "[DEF:symbol=a:symbol=b]"),
+            Err(ParseError::DuplicateKey { .. })
+        ));
+        assert!(matches!(
+            parse_line(&g, "[READ:span0=a:span0=b]"),
+            Err(ParseError::ListIndex { .. })
+        ));
+        assert!(matches!(
+            parse_line(&g, "[RECALL:key=a:context=b:key=c]"),
+            Err(ParseError::DuplicateKey { .. })
+        ));
+        let twelve: String = (0..12).map(|i| format!(":span{i}=a.rs")).collect();
+        assert!(parse_line(&g, &format!("[READ{twelve}]")).is_ok());
+        assert_eq!(
+            parse_line(&g, "[READ:span0=a:span2=b]")
+                .unwrap_err()
+                .to_string(),
+            "list key \"span2\" out of sequence; want \"span1\""
+        );
     }
 
     #[test]

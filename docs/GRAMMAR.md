@@ -17,6 +17,9 @@ it in step with the code).
 - Then zero or more `:key=value` pairs, at most 12 per rune.
 - A key is either a fixed field name (`target`) or a list stem plus a
   decimal index (`step0`, `step1`, ...).
+- A fixed key appears at most once. A list's keys count from 0 in the
+  order they appear: `step0`, then `step1`, with no gaps, repeats or
+  leading zeros (`step00`, `step2` after `step0`).
 - `[` and `]` may not appear inside the rune.
 
 A stream is rune lines joined by `\n`. When a stream is parsed, blank lines
@@ -25,12 +28,13 @@ must be a rune. Errors are reported per line with the 1-based line number.
 
 ## Canonical form
 
-The grammar accepts params in any order. The canonical form, which the
-writer (`encode`, `Op::to_compact`) always produces and `lint` checks for,
-is:
+The grammar accepts the fields in any order (each fixed key once, each list
+numbered in sequence). The canonical form, which the writer (`encode`,
+`Op::to_compact`) always produces and `lint` checks for, is:
 
-- fields in the intent's declared order;
-- list items numbered from 0 with no gaps;
+- fields in the intent's declared order, each list's items together;
+- list items numbered from 0 with no gaps (the grammar already demands
+  this; `lint` also reports it for an `Op` built by hand);
 - every required field present;
 - each value of the right kind (see below).
 
@@ -98,8 +102,12 @@ zeros). These checks run on the wire form, before percent-decoding.
 ## The FSM
 
 `Fsm` is a byte-level automaton that admits exactly the strings
-`parse_line` accepts (a randomized test, `tests/fsm_equiv.rs`, checks
-this). Use it to confine a decoder:
+`parse_line` accepts (randomized and exhaustive tests in
+`tests/fsm_equiv.rs` check this). It offers a fixed key only while that
+key is unused and a list key only with the next index, and it offers `:`
+only when another key can follow, so a confined decoder cannot repeat a
+key and every byte it is offered still leads to a complete rune. Use it to
+confine a decoder:
 
 ```rust
 use rune_grammar::{Fsm, Grammar};

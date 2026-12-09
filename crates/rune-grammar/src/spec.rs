@@ -84,15 +84,40 @@ impl Kind {
 
     /// Can `p` still grow into a value of this kind? Every prefix of a value
     /// that passes [`Self::value_ok`] passes this, which is what lets the
-    /// FSM admit exactly what the validator accepts.
+    /// FSM admit exactly what the validator accepts; and nothing else does
+    /// for the checked kinds, so a confined decoder never writes a value
+    /// it cannot finish (`max=0` when the range starts at 1).
     pub fn value_prefix_ok(&self, p: &str) -> bool {
         match self {
             Kind::Bool => "true".starts_with(p) || "false".starts_with(p),
             Kind::Enum { values } => values.iter().any(|v| v.starts_with(p)),
-            Kind::IntRange { max, .. } => {
-                p.bytes().all(|b| b.is_ascii_digit())
-                    && (p.len() <= 1 || !p.starts_with('0'))
-                    && (p.is_empty() || p.parse::<u64>().is_ok_and(|n| n <= *max))
+            Kind::IntRange { min, max } => {
+                if p.is_empty() {
+                    return min <= max;
+                }
+                if !p.bytes().all(|b| b.is_ascii_digit()) {
+                    return false;
+                }
+                if p.starts_with('0') {
+                    // `0` cannot grow (no leading zeros), so it must be a value.
+                    return p == "0" && *min == 0;
+                }
+                // Some value in min..=max starts with these digits: one of
+                // the ranges p*10^k ..= p*10^k + 10^k - 1 meets min..=max.
+                let Ok(mut lo) = p.parse::<u64>() else {
+                    return false;
+                };
+                let mut width: u64 = 1;
+                while lo <= *max {
+                    if lo.saturating_add(width - 1) >= *min {
+                        return true;
+                    }
+                    match (lo.checked_mul(10), width.checked_mul(10)) {
+                        (Some(l), Some(w)) => (lo, width) = (l, w),
+                        _ => break,
+                    }
+                }
+                false
             }
             _ => true,
         }

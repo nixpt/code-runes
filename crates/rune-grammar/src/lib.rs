@@ -5,12 +5,13 @@
 //! intents exist, which keys each may carry and in what order, and what a
 //! value may contain. Everything here reads that table:
 //!
-//! - [`parse_line`] / [`parse_stream`]: the validator (strict parser).
+//! - [`parse_line`] / [`parse_stream`]: the validator (strict parser). Each
+//!   fixed key at most once; list keys `stem0`, `stem1`, ... in sequence.
 //! - [`Op::to_compact`] / [`encode`]: the writer, canonical field order.
 //! - [`Fsm`]: a byte-level automaton that admits exactly what
 //!   [`parse_line`] accepts, for grammar-confined decoding.
 //! - [`lint`]: canonical-form checks above the grammar (order, required
-//!   fields, contiguous list indices, typed values).
+//!   fields, typed values).
 //! - [`glyph_line`]: the human-readable intent sequence.
 //!
 //! ```
