@@ -1,0 +1,30 @@
+:root { --fg:#1b1d22; --muted:#5d6370; --bg:#fafaf7; --panel:#fff; --line:#e2e2dc; --ok:#1d7a46; --bad:#b3261e; --accent:#2f5bd3; }
+@media (prefers-color-scheme: dark) { :root { --fg:#e6e6e3; --muted:#9aa0ab; --bg:#15161a; --panel:#1d1f24; --line:#30323a; --ok:#58c48a; --bad:#f28b82; --accent:#8fb0ff; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui, sans-serif; }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 1.6rem; margin: 0 0 8px; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+a { color: var(--accent); }
+code, pre, input[type=text] { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; margin:16px 0; }
+.row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.row input[type=text] { flex:1; min-width: 240px; padding:8px; font-size: 0.95rem; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; }
+.options { margin-top: 8px; gap: 16px; color: var(--muted); font-size: 0.9rem; }
+.options input[type=number] { width: 3.5em; }
+button { padding:8px 14px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; font-size:0.95rem; cursor:pointer; }
+button:disabled { opacity: .45; cursor: default; }
+select { padding:6px; }
+.note, .status { color: var(--muted); font-size: 0.9rem; }
+progress { width: 100%; }
+.output { min-height: 3.2em; padding:10px; border:1px solid var(--line); border-radius:6px; white-space: pre-wrap; word-break: break-all; margin:0; }
+.verdict { margin-top: 8px; font-weight: 600; }
+.verdict.ok { color: var(--ok); } .verdict.bad { color: var(--bad); }
+.glyph { font-size: 1.1rem; margin: 8px 0 0; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 0.85rem; }
+td, th { border-top:1px solid var(--line); padding:4px 6px; text-align:left; vertical-align: top; }
+td.ok { color: var(--ok); } td.bad { color: var(--bad); }
+.lines code { word-break: break-all; }
+.examples { margin-top: 8px; display:flex; flex-wrap: wrap; gap:6px; }
+.examples button { background: transparent; color: var(--accent); font-size: 0.8rem; padding: 3px 8px; }
+footer { color: var(--muted); font-size: 0.85rem; }

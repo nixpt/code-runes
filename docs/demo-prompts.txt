@@ -1,0 +1,33 @@
+# 30 short coding requests for the in-browser demo (site/).
+# Format: EXPECTED_INTENT<TAB>request. Written before either arm was run.
+# "Intent matches" means the first rune of the model's stream has this intent.
+DEF	Where is the function parse_line defined?
+DEF	Find the definition of the struct Grammar.
+DEF	Show me where the enum ParseError is declared.
+DEF	Where is the trait Display implemented for Op? Find the trait definition first.
+REFS	Find every use of MAX_PARAMS.
+REFS	Who calls glyph_line?
+REFS	List all references to the function encode in the crates directory.
+REFS	Where is is_token_byte used? At most 20 results.
+GREP	Search for TODO comments in Rust files.
+GREP	Grep for the string unwrap() in the src directory.
+GREP	Find lines matching fn transition in *.rs files.
+GREP	Look for any line that mentions panic in the tests folder.
+READ	Open Cargo.toml.
+READ	Read lines 1 to 40 of src/main.rs.
+READ	Show me README.md and LICENSE-MIT.
+READ	Read crates/rune-grammar/src/fsm.rs lines 100-180.
+LIST	List the files in the crates directory.
+LIST	What files are under docs?
+LIST	Show all .rs files in src, two levels deep.
+LIST	List the files in the examples folder.
+OUTLINE	Give me an outline of src/lib.rs.
+OUTLINE	What functions are defined in crates/rune-grammar/src/codec.rs?
+OUTLINE	Outline src/spec.rs and src/fsm.rs.
+OUTLINE	Summarize the structure of src/main.rs: its definitions with line numbers.
+TEST	Run the cargo tests.
+TEST	Run the pytest suite in tests/test_api.py.
+TEST	Run npm test.
+TEST	Run the go tests for ./pkg/parser.
+EDIT	Replace lines 10-12 of src/lib.rs.
+EDIT	Delete line 42 of src/codec.rs.

@@ -1,0 +1,19 @@
+{
+  "name": "code-runes-site",
+  "private": true,
+  "version": "0.1.0",
+  "description": "In-browser demo: SmolLM2 writes rune streams, confined by rune-grammar compiled to wasm",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "sh build.sh",
+    "serve": "node serve.mjs",
+    "test": "node test/headless.mjs"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.1.0"
+  }
+}

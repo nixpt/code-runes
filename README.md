@@ -28,6 +28,8 @@ opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
 examples/             rune streams, a CAISON order and a CAISON config
 docs/                 measurement and the script that produced it
+crates/rune-grammar-wasm  the grammar engine for the browser (validator + token mask)
+site/                 in-browser demo: a small model writes rune streams, confined by the engine
 ```
 
 ## The wire format
@@ -101,6 +103,28 @@ assert_eq!(op.to_compact(), "[PLAN:goal=ship:step0=grammar:step1=pack]");
 assert!(Fsm::accepts(&g, &op.to_compact()));
 assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 ```
+
+## In-browser demo
+
+`site/` is a static page where SmolLM2 (135M or 360M, Instruct) turns a coding
+request into a rune stream, running entirely in the browser on the CPU
+(transformers.js on ONNX Runtime Web). With confinement on, `rune-grammar`
+compiled to WebAssembly masks every token the grammar would reject: it walks
+the model's token byte table as a trie from the current `Fsm` state, and end
+of sequence is allowed only after a complete rune. The prompt's grammar
+section, the mask and the validator all come from the same spec table.
+
+```sh
+cd site
+npm ci
+CARGO_TARGET_DIR=../target sh build.sh   # wasm module -> pkg/, runtime -> vendor/
+node serve.mjs                          # http://127.0.0.1:8787/
+node test/headless.mjs --bench --offline   # headless Chrome: load, latency, 30-prompt compare
+```
+
+The model weights are fetched from Hugging Face by the browser on first use
+and cached there; nothing model-related is committed. Results of the
+headless run are in [docs/DEMO.md](docs/DEMO.md).
 
 ## Install
 
