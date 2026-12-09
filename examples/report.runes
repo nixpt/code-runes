@@ -1,0 +1,4 @@
+[WORK:ticket=CR-1:repo=crates/rune-grammar:done_when=cargo_test_green:file0=crates/rune-grammar/src/fsm.rs]
+[REPORT:ticket=CR-1:commit=3f2a9c1:branch=main:tests=26_passed:gate=green:file0=crates/rune-grammar/src/fsm.rs]
+[TEST:runner=cargo:target0=fsm_equiv]
+[EDIT:span=crates/rune-grammar/src/fsm.rs#40-60:action=replace]

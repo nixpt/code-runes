@@ -1,0 +1,162 @@
+use std::io::Read;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use code_runes::caison_io::apply_config;
+use code_runes::mcp::{check_stream, order_text, serve};
+use code_runes::{render, run_stream, Config, Status};
+use rune_grammar::{glyph_line, parse_stream, Grammar};
+
+const USAGE: &str = "code-runes: rune streams for coding agents
+
+usage:
+  code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes, print results
+  code-runes check [STREAM|-]                              validate + lint, canonical forms
+  code-runes spec [--json]                                 print the grammar
+  code-runes order FILE                                    CAISON order -> rune stream
+  code-runes glyphs [STREAM|-]                             optional glyph line for humans
+  code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+
+STREAM is rune text, one op per line; '-' or nothing reads stdin.
+The config file is CAISON; without --config, ROOT/code-runes.caison is used if present.";
+
+fn main() -> ExitCode {
+    match real_main() {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("code-runes: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn input(arg: Option<String>) -> Result<String, String> {
+    match arg.as_deref() {
+        None | Some("-") => {
+            let mut s = String::new();
+            std::io::stdin()
+                .read_to_string(&mut s)
+                .map_err(|e| e.to_string())?;
+            Ok(s)
+        }
+        Some(s) => Ok(s.to_string()),
+    }
+}
+
+fn config(root: Option<String>, file: Option<String>) -> Result<Config, String> {
+    let root = PathBuf::from(root.unwrap_or_else(|| ".".into()));
+    let mut cfg = Config::new(&root);
+    let path = match file {
+        Some(f) => Some(PathBuf::from(f)),
+        None => Some(root.join("code-runes.caison")).filter(|p| p.is_file()),
+    };
+    if let Some(p) = path {
+        let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        apply_config(&mut cfg, &text).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    Ok(cfg)
+}
+
+fn real_main() -> Result<ExitCode, String> {
+    let mut args = std::env::args().skip(1);
+    let cmd = args.next().unwrap_or_default();
+    let mut root = None;
+    let mut cfg_file = None;
+    let mut json = false;
+    let mut rest = Vec::new();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--root" => root = Some(args.next().ok_or("--root needs a value")?),
+            "--config" => cfg_file = Some(args.next().ok_or("--config needs a value")?),
+            "--json" => json = true,
+            _ => rest.push(a),
+        }
+    }
+    let one = rest.into_iter().next();
+    match cmd.as_str() {
+        "run" => {
+            let cfg = config(root, cfg_file)?;
+            let results = run_stream(&cfg, &input(one)?);
+            print!("{}", render(&results));
+            let failed = results.iter().any(|r| r.status == Status::Error);
+            Ok(if failed {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            })
+        }
+        "check" => {
+            let (out, ok) = check_stream(&input(one)?);
+            print!("{out}");
+            Ok(if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        "spec" => {
+            let g = Grammar::core_and_code();
+            if json {
+                let v = g.to_json();
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
+                );
+            } else {
+                for (pack, i) in g.intents() {
+                    let fields: Vec<String> = i
+                        .fields
+                        .iter()
+                        .map(|f| match f {
+                            rune_grammar::Field::One {
+                                name,
+                                required: true,
+                                ..
+                            } => name.to_string(),
+                            rune_grammar::Field::One { name, .. } => format!("[{name}]"),
+                            rune_grammar::Field::List { stem, .. } => format!("{stem}0.."),
+                        })
+                        .collect();
+                    println!(
+                        "{:<5} {:<10} {:<9?} {}  -- {}",
+                        pack.name,
+                        i.name,
+                        i.role,
+                        fields.join(" "),
+                        i.doc
+                    );
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "order" => {
+            let path = one.ok_or("order needs a FILE")?;
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+            let (stream, notes) = order_text(&text)?;
+            println!("{stream}");
+            if !notes.is_empty() {
+                eprintln!("{notes}");
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        "glyphs" => {
+            let g = Grammar::core_and_code();
+            let ops: Vec<_> = parse_stream(&g, &input(one)?)
+                .into_iter()
+                .filter_map(|(_, r)| r.ok())
+                .collect();
+            println!("{}", glyph_line(&g, &ops));
+            Ok(ExitCode::SUCCESS)
+        }
+        "mcp" => {
+            let cfg = config(root, cfg_file)?;
+            serve(&cfg).map_err(|e| e.to_string())?;
+            Ok(ExitCode::SUCCESS)
+        }
+        "" | "help" | "-h" | "--help" => {
+            println!("{USAGE}");
+            Ok(ExitCode::SUCCESS)
+        }
+        other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
+    }
+}

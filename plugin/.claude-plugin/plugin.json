@@ -1,0 +1,10 @@
+{
+  "name": "code-runes",
+  "version": "0.1.0",
+  "description": "Batch read-only code lookups as rune streams: one MCP call reads many spans, finds definitions and references, greps and lists files. Writes and test runs stay on the agent's own tools.",
+  "author": {
+    "name": "code-runes contributors"
+  },
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["runes", "mcp", "code-search", "batch"]
+}

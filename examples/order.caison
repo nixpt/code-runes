@@ -1,0 +1,11 @@
+@caison("1.0")
+# A work order as CAISON. `code-runes order examples/order.caison` turns the
+# runes array into a canonical stream; fields outside the grammar (why) are
+# reported as dropped.
+id: "example-order"
+runes: [
+  { op: "RECALL", key: "grammar_spec", context: "crates/rune-grammar/src/spec.rs" },
+  { op: "PLAN", goal: "add_pack", steps: ["spec_table", "fsm_test", "docs"], why: "prose stays out of the wire" },
+  { op: "READ", spans: ["crates/rune-grammar/src/spec.rs#1-40", "README.md"] },
+  { op: "VERIFY", claim: "fsm_matches_validator", evidence: ["fsm_equiv", "cargo_test_green"] },
+]

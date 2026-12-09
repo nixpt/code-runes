@@ -1,0 +1,22 @@
+[package]
+name = "code-runes"
+description = "Coding runes for agents: batch read-only code lookups in one call, over a CLI and an MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["runes", "mcp", "agents", "code-search", "claude"]
+categories = ["command-line-utilities", "development-tools"]
+
+[[bin]]
+name = "code-runes"
+path = "src/main.rs"
+
+[dependencies]
+rune-grammar = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+regex = { workspace = true }
+walkdir = { workspace = true }
+caison = { workspace = true }

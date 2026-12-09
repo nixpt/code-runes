@@ -1,0 +1,14 @@
+[package]
+name = "rune-grammar"
+description = "Rune compact-stream grammar: one key-set spec drives the parser, writer, validator, char-level FSM and glyph line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+readme = "../../README.md"
+keywords = ["runes", "grammar", "fsm", "agents", "ir"]
+categories = ["parser-implementations", "encoding"]
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

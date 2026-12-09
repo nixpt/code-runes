@@ -1,0 +1,785 @@
+{
+  "format": "[INTENT:key=value:key=value]",
+  "leading_whitespace": "spaces and tabs before '[' are allowed",
+  "max_params": 12,
+  "packs": [
+    {
+      "intents": [
+        {
+          "doc": "Retrieve information",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "target",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "constraint",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "target",
+            "constraint"
+          ],
+          "glyph": "🔍️",
+          "name": "SEARCH",
+          "role": "cognitive",
+          "stems": []
+        },
+        {
+          "doc": "Create a strategy",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "goal",
+              "required": true
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "steps",
+              "stem": "step"
+            }
+          ],
+          "fixed": [
+            "goal"
+          ],
+          "glyph": "📋️",
+          "name": "PLAN",
+          "role": "cognitive",
+          "stems": [
+            "step"
+          ]
+        },
+        {
+          "doc": "Apply logic to reach a conclusion",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "method",
+              "required": true
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "premise",
+              "stem": "premise"
+            }
+          ],
+          "fixed": [
+            "method"
+          ],
+          "glyph": "🧠️",
+          "name": "REASON",
+          "role": "cognitive",
+          "stems": [
+            "premise"
+          ]
+        },
+        {
+          "doc": "Evaluate alternatives against criteria",
+          "fields": [
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "subjects",
+              "stem": "subject"
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "criteria",
+              "stem": "criterion"
+            }
+          ],
+          "fixed": [],
+          "glyph": "⚖️",
+          "name": "COMPARE",
+          "role": "cognitive",
+          "stems": [
+            "subject",
+            "criterion"
+          ]
+        },
+        {
+          "doc": "Check correctness against evidence",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "claim",
+              "required": true
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "evidence",
+              "stem": "evidence"
+            }
+          ],
+          "fixed": [
+            "claim"
+          ],
+          "glyph": "✅️",
+          "name": "VERIFY",
+          "role": "cognitive",
+          "stems": [
+            "evidence"
+          ]
+        },
+        {
+          "doc": "Introspect or evaluate an outcome",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "subject",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "question",
+              "required": true
+            }
+          ],
+          "fixed": [
+            "subject",
+            "question"
+          ],
+          "glyph": "👁️",
+          "name": "REFLECT",
+          "role": "cognitive",
+          "stems": []
+        },
+        {
+          "doc": "Access stored knowledge by key",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "key",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "context",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "key",
+            "context"
+          ],
+          "glyph": "💾️",
+          "name": "RECALL",
+          "role": "cognitive",
+          "stems": []
+        },
+        {
+          "doc": "Generate new content",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "pattern",
+              "required": true
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "constraints",
+              "stem": "constraint"
+            }
+          ],
+          "fixed": [
+            "pattern"
+          ],
+          "glyph": "💡️",
+          "name": "CREATE",
+          "role": "cognitive",
+          "stems": [
+            "constraint"
+          ]
+        },
+        {
+          "doc": "Perform an action",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "task",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "bool"
+              },
+              "name": "async",
+              "required": true
+            }
+          ],
+          "fixed": [
+            "task",
+            "async"
+          ],
+          "glyph": "⚡️",
+          "name": "EXECUTE",
+          "role": "cognitive",
+          "stems": []
+        },
+        {
+          "doc": "Ask a direct question",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "question",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "scope",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "question",
+            "scope"
+          ],
+          "glyph": "❓",
+          "name": "ASK",
+          "role": "cognitive",
+          "stems": []
+        },
+        {
+          "doc": "Condense many inputs into one",
+          "fields": [
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "inputs",
+              "stem": "input"
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "focus",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "focus"
+          ],
+          "glyph": "🗜️",
+          "name": "SUMMARIZE",
+          "role": "cognitive",
+          "stems": [
+            "input"
+          ]
+        }
+      ],
+      "name": "core",
+      "typed": false,
+      "values": {
+        "class": "text"
+      }
+    },
+    {
+      "intents": [
+        {
+          "doc": "Read up to 12 files or line spans in one op",
+          "fields": [
+            {
+              "field": "list",
+              "kind": {
+                "kind": "span"
+              },
+              "min": 1,
+              "plural": "spans",
+              "stem": "span"
+            }
+          ],
+          "fixed": [],
+          "glyph": null,
+          "name": "READ",
+          "role": "read",
+          "stems": [
+            "span"
+          ]
+        },
+        {
+          "doc": "Find lines matching a regex, optionally limited by glob and scope",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "pattern",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "glob",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "path"
+              },
+              "name": "scope",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "int_range",
+                "max": 1000,
+                "min": 1
+              },
+              "name": "max",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "pattern",
+            "glob",
+            "scope",
+            "max"
+          ],
+          "glyph": null,
+          "name": "GREP",
+          "role": "read",
+          "stems": []
+        },
+        {
+          "doc": "Find where a symbol is defined",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "symbol",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "fn",
+                  "struct",
+                  "enum",
+                  "trait",
+                  "type",
+                  "const",
+                  "static",
+                  "mod",
+                  "macro",
+                  "class",
+                  "def",
+                  "function",
+                  "interface"
+                ]
+              },
+              "name": "kind",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "path"
+              },
+              "name": "scope",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "symbol",
+            "kind",
+            "scope"
+          ],
+          "glyph": null,
+          "name": "DEF",
+          "role": "read",
+          "stems": []
+        },
+        {
+          "doc": "Find whole-word uses of a symbol",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "symbol",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "path"
+              },
+              "name": "scope",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "int_range",
+                "max": 1000,
+                "min": 1
+              },
+              "name": "max",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "symbol",
+            "scope",
+            "max"
+          ],
+          "glyph": null,
+          "name": "REFS",
+          "role": "read",
+          "stems": []
+        },
+        {
+          "doc": "List files under a directory, optionally filtered by glob",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "path"
+              },
+              "name": "scope",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "glob",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "int_range",
+                "max": 64,
+                "min": 1
+              },
+              "name": "depth",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "int_range",
+                "max": 1000,
+                "min": 1
+              },
+              "name": "max",
+              "required": false
+            }
+          ],
+          "fixed": [
+            "scope",
+            "glob",
+            "depth",
+            "max"
+          ],
+          "glyph": null,
+          "name": "LIST",
+          "role": "read",
+          "stems": []
+        },
+        {
+          "doc": "List the definitions in each file, with line numbers",
+          "fields": [
+            {
+              "field": "list",
+              "kind": {
+                "kind": "path"
+              },
+              "min": 1,
+              "plural": "paths",
+              "stem": "path"
+            }
+          ],
+          "fixed": [],
+          "glyph": null,
+          "name": "OUTLINE",
+          "role": "read",
+          "stems": [
+            "path"
+          ]
+        },
+        {
+          "doc": "Name an edit site; the agent's own edit tool performs it",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "span"
+              },
+              "name": "span",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "replace",
+                  "insert",
+                  "delete"
+                ]
+              },
+              "name": "action",
+              "required": true
+            }
+          ],
+          "fixed": [
+            "span",
+            "action"
+          ],
+          "glyph": null,
+          "name": "EDIT",
+          "role": "write",
+          "stems": []
+        },
+        {
+          "doc": "Name tests to run; the agent's own shell tool runs them",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "cargo",
+                  "pytest",
+                  "npm",
+                  "go",
+                  "make"
+                ]
+              },
+              "name": "runner",
+              "required": true
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "any"
+              },
+              "min": 0,
+              "plural": "targets",
+              "stem": "target"
+            }
+          ],
+          "fixed": [
+            "runner"
+          ],
+          "glyph": null,
+          "name": "TEST",
+          "role": "shell",
+          "stems": [
+            "target"
+          ]
+        },
+        {
+          "doc": "A work order that points: ticket, repo, files, done condition",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "ticket",
+              "required": true
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "path"
+              },
+              "name": "repo",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "done_when",
+              "required": false
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "path"
+              },
+              "min": 0,
+              "plural": "files",
+              "stem": "file"
+            }
+          ],
+          "fixed": [
+            "ticket",
+            "repo",
+            "done_when"
+          ],
+          "glyph": null,
+          "name": "WORK",
+          "role": "message",
+          "stems": [
+            "file"
+          ]
+        },
+        {
+          "doc": "A work report, one fact per field",
+          "fields": [
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "ticket",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "commit",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "branch",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "any"
+              },
+              "name": "tests",
+              "required": false
+            },
+            {
+              "field": "one",
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "green",
+                  "red",
+                  "skipped"
+                ]
+              },
+              "name": "gate",
+              "required": false
+            },
+            {
+              "field": "list",
+              "kind": {
+                "kind": "path"
+              },
+              "min": 0,
+              "plural": "files",
+              "stem": "file"
+            }
+          ],
+          "fixed": [
+            "ticket",
+            "commit",
+            "branch",
+            "tests",
+            "gate"
+          ],
+          "glyph": null,
+          "name": "REPORT",
+          "role": "message",
+          "stems": [
+            "file"
+          ]
+        }
+      ],
+      "name": "code",
+      "typed": true,
+      "values": {
+        "class": "token",
+        "max_len": 96
+      }
+    }
+  ]
+}

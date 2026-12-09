@@ -1,0 +1,163 @@
+# code-runes
+
+Rune streams for coding agents. One MCP call carries several read-only code
+lookups and returns all the results:
+
+```
+[DEF:symbol=parse_line:kind=fn]
+[REFS:symbol=MAX_PARAMS:scope=crates:max=20]
+[READ:span0=crates/rune-grammar/src/spec.rs#1-20:span1=Cargo.toml]
+[GREP:pattern=fn%20transition:glob=*.rs]
+```
+
+On three lookup tasks in this repo that took 7 batch calls against 13 to 20
+plain tool calls, and about 7x fewer bytes than whole-file reads
+([measurement](docs/MEASUREMENT.md)).
+
+Edits and test runs are never executed from a rune. `EDIT` and `TEST` runes
+name the site or targets; the agent does the work with its own audited tools.
+
+## What is in the box
+
+```
+crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
+crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
+plugin/               Claude Code plugin: MCP server config + skill
+.claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
+opencode/             opencode config and instructions
+spec/grammar.json     the grammar exported as data (checked against the code by a test)
+examples/             rune streams, a CAISON order and a CAISON config
+docs/                 measurement and the script that produced it
+```
+
+## The wire format
+
+A rune is one line: `[INTENT:key=value:key=value]`. A stream is rune lines
+joined by `\n`. The ASCII compact stream is the only carrier anything needs
+to read or write. Glyph lines are an optional rendering for people.
+
+- Optional spaces or tabs before `[`; nothing after `]`.
+- At most 12 `key=value` pairs per op.
+- Keys come from the intent's spec: a fixed name (`target`) or a list stem
+  plus an index (`step0`, `step1`, ...).
+- The **core** pack (the 11 reasoning intents `SEARCH PLAN REASON COMPARE
+  VERIFY REFLECT RECALL CREATE EXECUTE ASK SUMMARIZE`) uses text values: any
+  byte `>= 0x20` except `:` `[` `]`. This is unchanged from the existing core
+  wire, so existing core streams and confined decoders keep working.
+- The **code** pack uses token values: 1 to 96 printable ASCII bytes with no
+  spaces and none of `: = [ ]`, so a value cannot be a sentence. Percent-escape
+  when needed (`%20` space, `%3A` colon, `%3D` equals, `%5B` `%5D`, `%25`). It
+  is typed: enum, int-range and bool fields are enforced by the grammar.
+
+`code-runes spec` prints the table; `code-runes spec --json` exports it.
+
+### Code pack
+
+| Rune | Role | Fields (canonical order; `[x]` optional) |
+|------|------|-------------------------------------------|
+| `READ` | read | `span0..` = `path` or `path#START-END` |
+| `GREP` | read | `pattern` `[glob]` `[scope]` `[max]` |
+| `DEF` | read | `symbol` `[kind]` `[scope]` |
+| `REFS` | read | `symbol` `[scope]` `[max]` |
+| `LIST` | read | `[scope]` `[glob]` `[depth]` `[max]` |
+| `OUTLINE` | read | `path0..` |
+| `EDIT` | write (not run) | `span` `action` = replace, insert or delete |
+| `TEST` | shell (not run) | `runner` = cargo, pytest, npm, go or make; `target0..` |
+| `WORK` | message | `ticket` `[repo]` `[done_when]` `file0..` |
+| `REPORT` | message | `[ticket]` `[commit]` `[branch]` `[tests]` `[gate]` `file0..` |
+
+`WORK` and `REPORT` carry one fact per field (`commit=3f2a9c1`,
+`tests=41_passed`, `gate=green`) so another agent can read them by key.
+
+## The grammar engine
+
+`rune-grammar` is table-driven. A `Pack` is a static table of `IntentSpec`s;
+each has fields in canonical order (`Field::One` or an indexed `Field::List`)
+with a `Kind`: `Any`, `Bool`, `IntRange`, `Enum`, `Path` or `Span`. The pack
+sets the value class (`Text` or `Token { max_len }`) and whether the grammar
+enforces kinds (`typed`). The same code serves every pack:
+
+- `parse_line` / `parse_stream`: the validator.
+- `encode` and `Op::to_compact`: the writer, always in canonical order.
+- `Fsm`: a byte-level automaton that admits exactly what `parse_line`
+  accepts. Use `allowed_bytes()` to mask a decoder and force end of sequence
+  when `is_done()`.
+- `lint`: canonical form (field order, contiguous list indices, required
+  fields, value kinds) above the grammar.
+- `glyph_line`: optional human-facing rendering.
+
+Another vocabulary plugs in by writing a `Pack` table and building
+`Grammar::new(&[&MY_PACK])`; `tests/fsm_equiv.rs` does exactly that.
+
+```rust
+use rune_grammar::{encode, parse_line, FieldValue, Fsm, Grammar};
+
+let g = Grammar::core();
+let op = encode(&g, "PLAN", &[
+    ("goal", FieldValue::one("ship")),
+    ("steps", FieldValue::list(["grammar", "pack"])),
+]).unwrap();
+assert_eq!(op.to_compact(), "[PLAN:goal=ship:step0=grammar:step1=pack]");
+assert!(Fsm::accepts(&g, &op.to_compact()));
+assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
+```
+
+## Install
+
+Build the binary and put it on `PATH`:
+
+```sh
+cargo install --path crates/code-runes
+code-runes --help
+```
+
+### Claude Code
+
+```text
+/plugin marketplace add /path/to/code-runes
+/plugin install code-runes@code-runes
+```
+
+The plugin starts `code-runes mcp` in the project directory and adds the
+`code-runes` skill. Without the plugin system:
+
+```sh
+claude mcp add code-runes -- code-runes mcp
+```
+
+### opencode
+
+Copy `opencode/opencode.json` into your project (or merge its `mcp` and
+`instructions` entries into your config) and copy `opencode/code-runes.md`
+to `.opencode/code-runes.md`.
+
+### Any MCP client
+
+Run `code-runes mcp [--root DIR] [--config FILE]` as a stdio server. Tools:
+`runes_batch`, `runes_check`, `runes_spec`, `runes_from_order`.
+
+## CLI
+
+```text
+code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes
+code-runes check [STREAM|-]                              validate + lint
+code-runes spec [--json]                                 print the grammar
+code-runes order FILE                                    CAISON order -> rune stream
+code-runes glyphs [STREAM|-]                             optional glyph line
+code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+```
+
+CAISON documents (orders with a `runes` array, and the optional
+`code-runes.caison` config) are parsed with the [`caison`](https://crates.io/crates/caison) crate.
+
+## Safety
+
+- Only read-role runes execute. Paths are resolved inside the working root;
+  `..`, absolute paths and symlinks that leave the root are refused.
+- Hidden directories and `target`, `node_modules`, `dist`, `build`,
+  `__pycache__` are skipped; files over 2 MiB and non-UTF-8 files are skipped.
+- No network, no writes, no processes.
+
+## License
+
+MIT or Apache-2.0, at your option.

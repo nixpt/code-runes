@@ -1,0 +1,6 @@
+[DEF:symbol=parse_line:kind=fn]
+[REFS:symbol=MAX_PARAMS:scope=crates:max=20]
+[READ:span0=crates/rune-grammar/src/spec.rs#1-20:span1=Cargo.toml]
+[GREP:pattern=fn%20transition:glob=*.rs]
+[OUTLINE:path0=crates/code-runes/src/exec.rs]
+[LIST:scope=crates:glob=*.toml]

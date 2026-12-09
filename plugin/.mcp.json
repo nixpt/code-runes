@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "code-runes": {
+      "command": "code-runes",
+      "args": ["mcp"]
+    }
+  }
+}

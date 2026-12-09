@@ -1,0 +1,8 @@
+@caison("1.0")
+# Optional executor config. Put it at the working root as code-runes.caison
+# or pass --config. Every key is optional.
+max_hits: 50
+max_list: 200
+max_read_lines: 400
+max_file_bytes: 2097152
+skip_dirs: ["target", "node_modules", "dist", "build", "__pycache__"]

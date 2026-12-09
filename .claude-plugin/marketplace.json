@@ -1,0 +1,15 @@
+{
+  "name": "code-runes",
+  "description": "Rune streams for coding agents: batch read-only code lookups in one tool call",
+  "owner": {
+    "name": "code-runes contributors"
+  },
+  "plugins": [
+    {
+      "name": "code-runes",
+      "description": "MCP server and skill: READ spans, DEF, REFS, GREP, LIST and OUTLINE many targets in one call",
+      "source": "./plugin",
+      "category": "development"
+    }
+  ]
+}
