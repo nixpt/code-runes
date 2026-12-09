@@ -17,9 +17,13 @@ nm="$here/node_modules"
 cp "$nm/@huggingface/transformers/dist/transformers.min.js" "$here/vendor/"
 cp "$nm/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs" "$here/vendor/"
 cp "$nm/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm" "$here/vendor/"
-for f in LICENSE; do
-  cp "$nm/@huggingface/transformers/$f" "$here/vendor/transformers.LICENSE" 2>/dev/null || true
-  cp "$nm/onnxruntime-web/$f" "$here/vendor/onnxruntime-web.LICENSE" 2>/dev/null || true
-done
+# Every vendored file ships with its license. onnxruntime-web's npm package has
+# no LICENSE file, so a committed copy (third_party/) stands in for it.
+cp "$nm/@huggingface/transformers/LICENSE" "$here/vendor/transformers.LICENSE"
+if [ -f "$nm/onnxruntime-web/LICENSE" ]; then
+  cp "$nm/onnxruntime-web/LICENSE" "$here/vendor/onnxruntime-web.LICENSE"
+else
+  cp "$here/third_party/onnxruntime-web.LICENSE" "$here/vendor/onnxruntime-web.LICENSE"
+fi
 cp "$root/docs/demo-prompts.txt" "$root/examples/tasks.jsonl" "$here/"
 ls -l "$here/pkg" "$here/vendor"
