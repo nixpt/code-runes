@@ -203,6 +203,13 @@ Search for lines matching `fn transition` in files matching *.rs.
 
 A line that is not a valid rune is reported with the reason, and the exit
 status is 1. `--json` prints one `{"line","ok","text"}` object per line.
+For people who read glyphs, `code-runes glyphs --full` writes the glyph
+form, with each intent's glyph in place of its name (`[📍️:symbol=parse_line]`), and
+`code-runes unglyph` turns it back into the exact ASCII stream. `run`,
+`check` and `explain` accept it as input. The glyph form is a display
+layer: models read the ASCII stream, which is also a few tokens shorter
+([docs/GRAMMAR.md](docs/GRAMMAR.md#glyph-form)).
+
 The other direction, English to runes, is being measured against the test
 set in [eval/translate](eval/translate/README.md) before a translator ships.
 
@@ -253,7 +260,8 @@ code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes
 code-runes check [STREAM|-]                              validate + lint
 code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
-code-runes glyphs [STREAM|-]                             optional glyph line
+code-runes glyphs [--full] [STREAM|-]                    glyph line, or the stream in glyph form
+code-runes unglyph [STREAM|-]                            glyph form -> ASCII stream
 code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
