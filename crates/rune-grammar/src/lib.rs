@@ -32,6 +32,7 @@
 pub struct ReadmeDoctests;
 
 pub mod codec;
+pub mod explain;
 pub mod fsm;
 pub mod spec;
 
@@ -39,6 +40,7 @@ pub use codec::{
     encode, glyph_line, lint, parse_line, parse_stream, EncodeError, FieldValue, Lint, Op,
     ParseError,
 };
+pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
 pub use spec::{
     Field, IntentSpec, Kind, Pack, Role, ValueClass, CODE, CODE_TOKEN_MAX, CORE, MAX_PARAMS,
