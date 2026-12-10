@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rune keyboard</title>
+<meta name="claude:search" content="An on-screen keyboard for writing rune streams: keys for the 11 core intents, the 10 code-pack runes and three gestures. Tap a key, fill in its fields, and the line is built in canonical order and checked by the grammar engine. Copy the stream as runes, in glyph form or as a glyph line. Looks like a blue keyboard case with white keycaps.">
+<meta name="description" content="Tap glyph keys to write rune streams that the grammar accepts, then copy them into any agent harness.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+/* VOICE everyday tool: calm, exact, a little playful in the keys
+   IDEA a mechanical keyboard with a custom keycap set, one cap per rune
+   PICTURE the keyboard case itself, caps engraved with glyph and name
+   COLOUR white ground, ultramarine case, white caps, orange gesture caps
+   TYPE Space Grotesk titles, Inter text, JetBrains Mono for rune lines
+   LAYOUT laptop: keyboard left, stream and field editor right; phone: stream, keyboard, editor */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf5);--soft:light-dark(#5b5d6b,#a4a6bd);--line:light-dark(#dcdde6,#2a2d45);--panel:light-dark(#f5f6fb,#151729);--case:light-dark(#1d2bd8,#1a2399);--cap:light-dark(#ffffff,#262a44);--cap2:light-dark(#e3e6ff,#30365f);--capink:light-dark(#14110f,#f1f1fa);--edge:light-dark(#aab1f2,#0b0f4a);--hot:light-dark(#ff4f00,#ff6a2b);--ok:light-dark(#127a45,#5fd39a);--bad:light-dark(#b3261e,#ff8a80);--warn:light-dark(#8a5a00,#f0c060)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:var(--case)}
+:root[data-theme=dark] a{color:#9aa4ff}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between;max-width:1280px;margin:0 auto}
+h1{font:700 clamp(30px,4vw,44px)/1.05 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--soft);max-width:60ch}
+.wrap{display:grid;gap:20px;padding:12px max(4vw,16px) 40px;max-width:1280px;margin:0 auto;grid-template-areas:"out" "kb" "ed"}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"kb out" "kb ed";align-items:start}.kb{position:sticky;top:12px}}
+.out{grid-area:out}.kb{grid-area:kb}.ed{grid-area:ed}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+h2{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 10px}
+.case{background:var(--case);border-radius:22px;padding:clamp(12px,2vw,20px);box-shadow:0 10px 0 var(--edge),0 18px 30px -18px #000a}
+.group{margin:0 0 14px}.group:last-child{margin:0}
+.group h3{margin:0 0 8px;font:600 13px/1 Inter,sans-serif;color:#dfe3ff}
+.keys{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}
+.key{appearance:none;border:0;border-radius:12px;background:var(--cap);color:var(--capink);min-height:68px;padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;box-shadow:inset 0 -5px 0 #0002,0 2px 0 #0004;transition:transform .06s,box-shadow .06s;font:inherit}
+.key .g{font-size:26px;line-height:1}
+.key .n{font:600 11px/1 "JetBrains Mono",monospace;letter-spacing:.02em}
+.key.code{background:var(--cap2)}
+.key.gesture{background:var(--hot);color:#1a0a00;min-height:60px}
+.key.gesture .n{font-family:Inter,sans-serif;font-size:12px}
+.key:hover{filter:brightness(1.04)}
+.key:active,.key[aria-pressed=true]{transform:translateY(3px);box-shadow:inset 0 -2px 0 #0002,0 0 0 #0000}
+.key[aria-pressed=true]{outline:3px solid #fff;outline-offset:2px}
+.key:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.keys.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tape{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.tape li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;align-items:start;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 10px}
+.tape li.bad{border-color:var(--bad)}
+.tape li.editing{border-color:var(--case);box-shadow:0 0 0 2px var(--case)}
+.tape .gl{font-size:20px;line-height:1.4}
+.tape code{display:block;font-size:14px;overflow-wrap:anywhere}
+.tape .msg{font-size:13px;margin-top:2px}
+.msg.ok{color:var(--ok)}.msg.bad{color:var(--bad)}.msg.warn{color:var(--warn)}
+.tape .act{display:flex;gap:4px}
+.big{font-size:64px;line-height:1;text-align:center;padding:12px 0}
+.empty{color:var(--soft);padding:10px 2px}
+button.b{appearance:none;font:600 15px/1 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer}
+button.b.main{background:var(--case);border-color:var(--case);color:#fff}
+button.b.sm{min-height:36px;min-width:36px;padding:0 10px;font-size:13px}
+button.b:disabled{opacity:.45;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{appearance:none;border:0;background:var(--bg);color:var(--ink);font:600 14px/1 Inter,sans-serif;min-height:40px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+pre.copy{margin:10px 0;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;min-height:3em}
+.status{font-size:13px;color:var(--soft);margin:8px 0 0}
+.field{margin:0 0 12px}
+.field label,.field .lab{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
+.field .hint{font-weight:400;color:var(--soft)}
+.field input[type=text],.field input[type=number]{width:100%;font:16px "JetBrains Mono",monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+.field .item{display:flex;gap:6px;margin:0 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;font:600 14px/1 "JetBrains Mono",monospace;min-height:38px;padding:0 12px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--case);border-color:var(--case);color:#fff}
+.doc{color:var(--soft);margin:-4px 0 12px}
+.preview{font-size:14px;overflow-wrap:anywhere;padding:10px;border-radius:8px;background:var(--bg);border:1px dashed var(--line);margin:0 0 10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--soft);font-size:14px}
+@media(max-width:600px){.tape li{grid-template-columns:2em minmax(0,1fr)}.tape .act{grid-column:2}}
+@media(prefers-reduced-motion:reduce){.key,.toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Rune keyboard</h1>
+  <p>Tap a key, fill in its fields, add the line. Every line is built in canonical order and checked by the grammar engine. Copy the stream into any agent harness.</p>
+</header>
+<main class="wrap">
+  <section class="out panel" aria-labelledby="out-h">
+    <h2 id="out-h">Stream</h2>
+    <ol class="tape" id="tape" aria-live="polite"></ol>
+    <p class="status" id="sample" hidden>An example stream. Clear it to start your own.</p>
+    <div class="row">
+      <div class="seg" role="group" aria-label="Copy format">
+        <button type="button" data-fmt="runes" aria-pressed="true">Runes</button>
+        <button type="button" data-fmt="glyphs" aria-pressed="false">Glyph form</button>
+        <button type="button" data-fmt="line" aria-pressed="false">Glyph line</button>
+      </div>
+    </div>
+    <pre class="copy" id="copytext"></pre>
+    <div class="row">
+      <button type="button" class="b main" id="copy">Copy</button>
+      <button type="button" class="b" id="undo">Undo</button>
+      <button type="button" class="b" id="clear">Clear</button>
+    </div>
+    <p class="status" id="status">Loading the grammar engine…</p>
+  </section>
+
+  <section class="kb" aria-label="Keyboard">
+    <div class="case" id="case">
+      <div class="group"><h3>Gestures: a whole reply on their own</h3><div class="keys g3" id="k-gesture"></div></div>
+      <div class="group"><h3>Core intents</h3><div class="keys" id="k-core"></div></div>
+      <div class="group"><h3>Code pack</h3><div class="keys" id="k-code"></div></div>
+    </div>
+  </section>
+
+  <section class="ed panel" id="editor" aria-labelledby="ed-h">
+    <h2 id="ed-h">Fields</h2>
+    <p class="empty" id="ed-empty">Tap a rune key to fill in its fields.</p>
+    <form id="ed-form" hidden>
+      <p class="doc" id="ed-doc"></p>
+      <div id="ed-fields"></div>
+      <div class="preview mono" id="ed-preview"></div>
+      <div class="row">
+        <button type="submit" class="b main" id="ed-add">Add line</button>
+        <button type="button" class="b" id="ed-cancel">Cancel</button>
+      </div>
+    </form>
+  </section>
+</main>
+<footer>
+  Free text in core runes can't hold <code>:</code> <code>[</code> <code>]</code>, so those become spaces. Code-pack values are tokens, so spaces and those characters are percent-escaped. A gesture is sent alone; the <code>code-runes</code> prompt hook reads 👍 as yes to your last question, 👎 as no, and 🤠 as a status check. <a href="./">About code-runes</a>
+</footer>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="keyboard.js"></script>
+</body>
+</html>
