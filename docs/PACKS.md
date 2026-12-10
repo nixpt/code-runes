@@ -104,6 +104,29 @@ Every `packs/NAME.json` has a `packs/NAME.runes` beside it: example lines,
 - every example explains;
 - every intent of the pack has at least one example.
 
+## Tools
+
+A pack can come with a tool that answers its requests. The tool is
+`packs/NAME/tool.py`, with sample requests in `packs/NAME/requests.runes`.
+- **Input and output:** it reads request runes on stdin and prints result
+  runes on stdout, nothing else. Notes, warnings and "not run" messages go
+  to stderr. It never carries out a `write` or `shell` rune; it names the
+  action on stderr.
+- **Helper:** `packs/runes.py` (standard library only) parses requests and
+  writes results in canonical order:
+
+  ```python
+  from runes import Pack, money
+  pack = Pack.load("travel")
+  for intent, f in pack.requests(sys.stdin):
+      print(pack.rune("FARE", flight="AA1234", from_="SAN", to="JFK",
+                      depart="2027-01-15", price=money("USD", 129.5)))
+  ```
+
+- **Check:** `packs/check-tool.sh NAME` runs the requests through the
+  tool. Every request and every result must pass
+  `code-runes check --pack packs/NAME.json`.
+
 ## Checklist for a new pack
 
 1. Pick intent names that don't collide with, or prefix, any other name:
