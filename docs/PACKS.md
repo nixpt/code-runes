@@ -104,6 +104,20 @@ Every `packs/NAME.json` has a `packs/NAME.runes` beside it: example lines,
 - every example explains;
 - every intent of the pack has at least one example.
 
+Packs written apart collide: in the first seven, three packs reached for 📈
+and two for 💰. To see every clash at once, not only the first one the loader
+stops at:
+
+```text
+$ code-runes packs check packs/*.json
+glyph 📈 is used by both SALESREPORT and TREND; free for TREND: 🪙 💳 🏷
+1 clash(es): these packs can't load together
+```
+
+It lists repeated names, names that prefix another, and repeated glyphs
+(`U+FE0F` ignored), against core and code too, and offers free glyphs. Pick
+one that reads right; the offer only says it's free. It exits 1 on any clash.
+
 ## Tools
 
 A pack can come with a tool that answers its requests. The tool is
@@ -129,8 +143,9 @@ A pack can come with a tool that answers its requests. The tool is
 
 ## Checklist for a new pack
 
-1. Pick intent names that don't collide with, or prefix, any other name:
-   `code-runes spec` lists every name already taken.
+1. Pick intent names and glyphs that don't collide with any other pack:
+   `code-runes spec` lists what's taken, and `code-runes packs check
+   packs/*.json` finds every clash.
 2. Prefer closed kinds (`enum`, `code`, `int_range`, `date`, `money`) over
    `any`. Every closed field is one fewer thing a model can get wrong.
 3. Mark what a request can't do without as `required`. Optional fields
@@ -138,4 +153,5 @@ A pack can come with a tool that answers its requests. The tool is
 4. Write a result rune for each request whose answer has a shape.
 5. Give `write` or `shell` to anything that acts. Keep `read` for lookups.
 6. Add `NAME.runes` with at least one line per intent, and run
-   `code-runes check --pack packs/NAME.json < packs/NAME.runes`.
+   `grep -v '^#' packs/NAME.runes | code-runes check --pack packs/NAME.json -`
+   (`check` reads runes only; the comments are for people).

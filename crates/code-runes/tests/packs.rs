@@ -71,6 +71,50 @@ fn every_pack_loads_and_its_examples_check_clean() {
     }
 }
 
+/// `code-runes packs check` reports every clash, offers free glyphs, and
+/// passes the shipped packs.
+#[test]
+fn packs_check_command() {
+    let bin = env!("CARGO_BIN_EXE_code-runes");
+    let dir = std::env::temp_dir().join(format!("cr-packs-check-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("a.json");
+    let b = dir.join("b.json");
+    std::fs::write(
+        &a,
+        r#"{"name": "a", "intents": [{"name": "TOTAL", "glyph": "🧮", "doc": "x"}]}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        &b,
+        r#"{"name": "b", "intents": [{"name": "STOCK", "glyph": "🧮", "doc": "x"}]}"#,
+    )
+    .unwrap();
+    let out = std::process::Command::new(bin)
+        .args(["packs", "check"])
+        .arg(&a)
+        .arg(&b)
+        .env_remove("CODE_RUNES_PACKS")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains("glyph 🧮 is used by both TOTAL and STOCK; free for STOCK: "),
+        "{text}"
+    );
+    let out = std::process::Command::new(bin)
+        .args(["packs", "check"])
+        .args(pack_files())
+        .env_remove("CODE_RUNES_PACKS")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(text.starts_with("ok: "), "{text}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 #[test]
 fn all_packs_load_together() {
     build(&pack_files()).unwrap_or_else(|e| panic!("packs clash: {e}"));

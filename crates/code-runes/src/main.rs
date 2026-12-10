@@ -24,6 +24,7 @@ usage:
   code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
   code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+  code-runes packs check [FILE...]                         can these packs load together? every clash, with free glyphs
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
 explain and glyphs also accept the glyph form ([🔍️:target=x] for [SEARCH:target=x]).
@@ -104,6 +105,9 @@ fn real_main() -> Result<ExitCode, String> {
             "--pack" => pack_files.push(PathBuf::from(args.next().ok_or("--pack needs a file")?)),
             _ => rest.push(a),
         }
+    }
+    if cmd == "packs" {
+        return packs_cmd(&rest, &pack_files);
     }
     let one = rest.into_iter().next();
     // core + code + --pack files + $CODE_RUNES_PACKS, fixed for the process.
@@ -348,4 +352,70 @@ fn real_main() -> Result<ExitCode, String> {
         }
         other => Err(format!("unknown command {other:?}\n\n{USAGE}")),
     }
+}
+
+/// Glyphs offered when two intents want the same one. Pictographs with a
+/// single clear reading, none of them in core or code.
+const SPARE_GLYPHS: &[&str] = &[
+    "🧾", "🪙", "💳", "🏷", "📦", "🚚", "🛒", "🧺", "🗃", "📇", "📒", "📓", "📔", "📕", "📗", "📘",
+    "📙", "🧷", "📌", "🧭", "⏱", "⏰", "📅", "🗓", "🔔", "🎫", "🧳", "🛫", "🛬", "🏨", "🍽", "☕",
+    "🥐", "🧁", "🍩", "🎟", "🪪", "🔖", "🧰", "🔩", "🪛", "🧯", "🩺", "📡", "🛰", "🔭", "🔬", "🧫",
+    "🧬", "🪄", "🎯", "🏁", "🚦", "🛎", "📯", "📮", "📬", "🗳", "✉", "📤", "📥", "📉", "🪜", "🧱",
+    "🪵",
+];
+
+/// `code-runes packs check [FILE...]`: load nothing, report everything.
+fn packs_cmd(rest: &[String], pack_files: &[PathBuf]) -> Result<ExitCode, String> {
+    let (sub, files) = rest
+        .split_first()
+        .ok_or("packs needs a subcommand: check")?;
+    if sub != "check" {
+        return Err(format!(
+            "unknown packs subcommand {sub:?} (try: packs check FILE...)"
+        ));
+    }
+    let mut packs: Vec<&'static rune_grammar::Pack> =
+        rune_grammar::Grammar::core_and_code().packs().to_vec();
+    let builtin = packs.len();
+    let paths = files
+        .iter()
+        .map(PathBuf::from)
+        .chain(pack_files.iter().cloned())
+        .chain(code_runes::packs::env_pack_files());
+    for p in paths {
+        packs.push(code_runes::packs::read_pack(&p)?);
+    }
+    if packs.len() == builtin {
+        return Err("packs check needs pack files (arguments, --pack or $CODE_RUNES_PACKS)".into());
+    }
+    let clashes = rune_grammar::pack_clashes(&packs);
+    let intents: usize = packs.iter().map(|p| p.intents.len()).sum();
+    if clashes.is_empty() {
+        println!(
+            "ok: {} packs, {intents} intents load together (core and code included)",
+            packs.len()
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+    let used: std::collections::HashSet<&str> = packs
+        .iter()
+        .flat_map(|p| p.intents.iter())
+        .filter_map(|i| i.glyph)
+        .map(|g| g.trim_end_matches('\u{FE0F}'))
+        .collect();
+    let mut free = SPARE_GLYPHS.iter().filter(|g| !used.contains(*g));
+    for c in &clashes {
+        match c {
+            rune_grammar::Clash::Glyph(_, _, second) => {
+                let offer: Vec<&str> = free.by_ref().take(3).copied().collect();
+                println!("{c}; free for {second}: {}", offer.join(" "));
+            }
+            _ => println!("{c}"),
+        }
+    }
+    println!(
+        "{} clash(es): these packs can't load together",
+        clashes.len()
+    );
+    Ok(ExitCode::from(1))
 }
