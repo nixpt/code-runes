@@ -670,6 +670,10 @@ mod tests {
             format!(
                 r#"{{"name": "x", "doc": "x", "packs": [{pack}], "pictures": {{"TILL": "a.txt"}}}}"#
             ),
+            // A URL would make the page fetch from another host.
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "pictures": {{"TILL": "https://tracker.example/x.png"}}}}"#
+            ),
         ] {
             assert!(agreement_grammar(&bad).is_err(), "{bad}");
         }

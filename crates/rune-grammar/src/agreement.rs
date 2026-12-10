@@ -123,7 +123,13 @@ impl Agreement {
     }
 
     /// Each picture names an intent the grammar has, with a `.svg`, `.png`
-    /// or `.gif` path. Whether the file exists is the reader's check.
+    /// or `.gif` path relative to the agreement and inside its folder.
+    /// Whether the file exists is the reader's check.
+    ///
+    /// A path with a scheme (`https:`, `data:`), a leading `/` or `\`, a
+    /// `..` segment or a backslash is refused: a reader resolves the path
+    /// against the agreement's folder, so an absolute one would make it
+    /// fetch from somewhere else.
     pub fn check_pictures(&self, g: &Grammar) -> Result<(), String> {
         for (intent, path) in &self.pictures {
             if g.intent(intent).is_none() {
@@ -136,6 +142,16 @@ impl Agreement {
             if !matches!(ext, "svg" | "png" | "gif") {
                 return Err(format!(
                     "picture {path:?} for {intent}: want .svg, .png or .gif"
+                ));
+            }
+            let first = path.split('/').next().unwrap_or("");
+            if path.contains('\\')
+                || path.starts_with('/')
+                || first.contains(':')
+                || path.split('/').any(|s| s == "..")
+            {
+                return Err(format!(
+                    "picture {path:?} for {intent}: want a path relative to the agreement, inside its folder"
                 ));
             }
         }
@@ -297,10 +313,33 @@ mod tests {
         let g = grammar(&[]);
         let mut v = serde_json::json!({"name": "x", "doc": "x", "pictures": {"SEARCH": "a.svg"}});
         Agreement::from_json(&v).unwrap().check(&g).unwrap();
+        for good in ["a.svg", "pics/a.png", "a/b/c.gif"] {
+            v["pictures"] = serde_json::json!({"SEARCH": good});
+            Agreement::from_json(&v).unwrap().check(&g).unwrap();
+        }
         v["pictures"] = serde_json::json!({"NOPE": "a.svg"});
         assert!(err(&v, &g).contains("no loaded pack"));
         v["pictures"] = serde_json::json!({"SEARCH": "a.txt"});
         assert!(err(&v, &g).contains("want .svg, .png or .gif"));
+        // A picture is a path inside the agreement's folder, never a URL,
+        // an absolute path or a way out.
+        for bad in [
+            "https://tracker.example/x.png",
+            "//host/x.png",
+            "/abs/x.png",
+            "data:image/png;base64,x.png",
+            "../x.png",
+            "a/../../x.png",
+            "sub\\x.png",
+            "a:b.svg",
+        ] {
+            v["pictures"] = serde_json::json!({"SEARCH": bad});
+            let e = err(&v, &g);
+            assert!(
+                e.contains("want a path relative to the agreement, inside its folder"),
+                "{bad}: {e}"
+            );
+        }
     }
 
     #[test]

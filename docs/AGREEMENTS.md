@@ -77,7 +77,9 @@ A pattern is checked when the agreement loads, and every failure is an error:
 
 The path is relative to the agreement file and must be `.svg`, `.png` or
 `.gif`; the intent must exist under the agreement, and the CLI checks the
-file exists. It is display only: the glyph text is still what is copied, and
+file exists. It must stay inside the agreement's folder: a URL with a scheme
+(`https:`, `data:`), a leading `/` or `\`, a `..` segment or a backslash is
+refused, so opening an agreement never fetches from another host. It is display only: the glyph text is still what is copied, and
 `alt` is the glyph. A GIF animates where the renderer allows it. The
 [runes-glyphs](../agreements/runes-glyphs.json) agreement uses this for its
 11 core intents.
