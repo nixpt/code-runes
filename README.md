@@ -46,6 +46,7 @@ site/                 the web page: a rune playground, and a small model writing
 - [docs/GRAMMAR.md](docs/GRAMMAR.md): the wire format, packs, value kinds, the FSM
 - [docs/CODE-PACK.md](docs/CODE-PACK.md): every coding rune, its output, the config file
 - [docs/PACKS.md](docs/PACKS.md): write a domain pack: your own runes, as a JSON file
+- [docs/AGREEMENTS.md](docs/AGREEMENTS.md): agree which packs and glyphs are in force, so one glyph can mean different runes in different settings
 - [docs/PLUGINS.md](docs/PLUGINS.md): Claude Code, opencode and other MCP clients
 - [docs/SECURITY.md](docs/SECURITY.md): what the server can and cannot read
 - [docs/RELEASING.md](docs/RELEASING.md): how releases reach crates.io

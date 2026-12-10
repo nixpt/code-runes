@@ -48,6 +48,11 @@ pub struct Envelope {
     /// Rules the receiver must respect while acting on the stream.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<Constraint>,
+    /// The agreement the stream is written under: which packs, and which
+    /// glyph means which rune. The receiver reads it under the same one;
+    /// without it, a glyph means nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agreement: Option<String>,
 }
 
 /// The sending agent, as the sender states it. Nothing here is verified:
@@ -182,6 +187,7 @@ impl Envelope {
             context: Context::default(),
             entities: Vec::new(),
             constraints: Vec::new(),
+            agreement: None,
         }
     }
 

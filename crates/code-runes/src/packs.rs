@@ -1,5 +1,21 @@
 //! The process grammar: core + code, plus any pack files named with
-//! `--pack FILE` or in `CODE_RUNES_PACKS` (paths separated by `:`).
+//! `--pack FILE` or in `CODE_RUNES_PACKS` (paths separated by `:`), under
+//! an agreement if one is named with `--agreement FILE` or in
+//! `CODE_RUNES_AGREEMENT`.
+//!
+//! An agreement is what two sides settle on before glyphs mean anything:
+//! which packs are loaded, and which glyph stands for which rune. Two
+//! agreements may give one glyph different meanings; inside one agreement a
+//! glyph has exactly one. The file:
+//!
+//! ```json
+//! {"name": "darjeeling-cafe", "doc": "The cafe's till and pantry",
+//!  "packs": ["../packs/cafe.json"],
+//!  "glyphs": {"SALESLINE": "💰"}}
+//! ```
+//!
+//! `packs` are pack files, relative to the agreement file. `glyphs` gives
+//! any intent (core and code included) the glyph it carries here.
 //!
 //! A pack file is the JSON that [`rune_grammar::load_pack`] reads, with one
 //! addition handled here: an `enum` kind may give `"values_file": "menu.txt"`
@@ -10,9 +26,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use rune_grammar::{load_pack_value, Grammar, Pack};
+use rune_grammar::{load_pack_value, reglyph, Grammar, Pack};
 
-static GRAMMAR: OnceLock<Grammar> = OnceLock::new();
+static GRAMMAR: OnceLock<(Grammar, Option<&'static str>)> = OnceLock::new();
 
 /// Environment variable naming pack files, separated by `:`.
 pub const PACKS_ENV: &str = "CODE_RUNES_PACKS";
@@ -71,35 +87,146 @@ fn resolve_values_files(v: &mut serde_json::Value, dir: &Path) -> Result<(), Str
     Ok(())
 }
 
-/// Core + code + the packs in `files`, then those in [`PACKS_ENV`].
-pub fn build(files: &[PathBuf]) -> Result<Grammar, String> {
+/// Environment variable naming an agreement file.
+pub const AGREEMENT_ENV: &str = "CODE_RUNES_AGREEMENT";
+
+/// An agreement file, read.
+#[derive(Debug, Clone)]
+pub struct Agreement {
+    /// Its name: lowercase letters, digits and `-`, as envelopes cite it.
+    pub name: &'static str,
+    /// One line on who agreed and for what.
+    pub doc: String,
+    /// Its packs, in file order.
+    pub packs: Vec<&'static Pack>,
+    /// Intent name and the glyph it carries under the agreement.
+    pub glyphs: Vec<(String, String)>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AgreementFile {
+    name: String,
+    doc: String,
+    #[serde(default)]
+    packs: Vec<String>,
+    #[serde(default)]
+    glyphs: std::collections::BTreeMap<String, String>,
+}
+
+/// Read an agreement file and the packs it names.
+pub fn read_agreement(path: &Path) -> Result<Agreement, String> {
+    let at = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let text = std::fs::read_to_string(path).map_err(|e| at(&e))?;
+    let f: AgreementFile = serde_json::from_str(&text).map_err(|e| at(&e))?;
+    if f.name.is_empty()
+        || f.name.len() > 64
+        || !f
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(at(&format!(
+            "agreement name {:?}: 1 to 64 of a-z, 0-9 and -",
+            f.name
+        )));
+    }
+    if f.doc.trim().is_empty() || f.doc.contains(['\n', '\r']) {
+        return Err(at(&"doc is one line"));
+    }
+    let dir = path.parent().unwrap_or(Path::new("."));
     let mut packs = Vec::new();
+    for p in &f.packs {
+        packs.push(read_pack(&dir.join(p))?);
+    }
+    Ok(Agreement {
+        name: Box::leak(f.name.into_boxed_str()),
+        doc: f.doc,
+        packs,
+        glyphs: f.glyphs.into_iter().collect(),
+    })
+}
+
+/// The agreement file named in [`AGREEMENT_ENV`].
+pub fn env_agreement() -> Option<PathBuf> {
+    std::env::var_os(AGREEMENT_ENV)
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+}
+
+/// Core + code + the agreement's packs + `files` (then [`PACKS_ENV`]), with
+/// the agreement's glyphs applied, unchecked. With the agreement's name.
+pub fn gather(
+    agreement: Option<&Path>,
+    files: &[PathBuf],
+) -> Result<(Vec<&'static Pack>, Option<&'static str>), String> {
+    let mut packs: Vec<&'static Pack> = Grammar::core_and_code().packs().to_vec();
+    let (mut name, mut glyphs, mut at) = (None, Vec::new(), None);
+    if let Some(path) = agreement.map(Path::to_path_buf).or_else(env_agreement) {
+        let a = read_agreement(&path)?;
+        name = Some(a.name);
+        packs.extend(a.packs);
+        glyphs = a.glyphs;
+        at = Some(path);
+    }
     for f in files.iter().cloned().chain(env_pack_files()) {
         packs.push(read_pack(&f)?);
     }
-    Grammar::core_and_code()
-        .with_packs(&packs)
-        .map_err(|e| e.to_string())
+    let packs = reglyph(&packs, &glyphs).map_err(|e| match &at {
+        Some(a) => format!("{}: {e}", a.display()),
+        None => e.to_string(),
+    })?;
+    Ok((packs, name))
+}
+
+/// Core + code + the packs in `files`, then those in [`PACKS_ENV`], under
+/// the agreement in [`AGREEMENT_ENV`] if one is set.
+pub fn build(files: &[PathBuf]) -> Result<Grammar, String> {
+    build_with(None, files).map(|(g, _)| g)
+}
+
+/// [`gather`], checked: the grammar, and the agreement's name if any.
+pub fn build_with(
+    agreement: Option<&Path>,
+    files: &[PathBuf],
+) -> Result<(Grammar, Option<&'static str>), String> {
+    let (packs, name) = gather(agreement, files)?;
+    if name.is_none() && packs.len() == Grammar::core_and_code().packs().len() {
+        return Ok((Grammar::core_and_code(), None));
+    }
+    let g = Grammar::from_packs(packs).map_err(|e| match name {
+        Some(n) => format!("agreement {n}: {e}"),
+        None => e.to_string(),
+    })?;
+    Ok((g, name))
 }
 
 /// Fix the process grammar from `--pack` files (and the env). Call once,
 /// before [`grammar`]; a second call returns the grammar already fixed.
-pub fn init(files: &[PathBuf]) -> Result<Grammar, String> {
-    if let Some(g) = GRAMMAR.get() {
+pub fn init(agreement: Option<&Path>, files: &[PathBuf]) -> Result<Grammar, String> {
+    if let Some((g, _)) = GRAMMAR.get() {
         return Ok(*g);
     }
-    let g = build(files)?;
-    Ok(*GRAMMAR.get_or_init(|| g))
+    let g = build_with(agreement, files)?;
+    Ok(GRAMMAR.get_or_init(|| g).0)
+}
+
+/// The agreement the process grammar was built under, if any.
+pub fn agreement_name() -> Option<&'static str> {
+    grammar();
+    GRAMMAR.get().and_then(|(_, n)| *n)
 }
 
 /// The process grammar. Without [`init`], it is core + code + the packs in
 /// [`PACKS_ENV`]; a pack that fails to load is reported on stderr and the
 /// grammar falls back to core + code, so a bad pack never breaks a hook.
 pub fn grammar() -> Grammar {
-    *GRAMMAR.get_or_init(|| {
-        build(&[]).unwrap_or_else(|e| {
-            eprintln!("code-runes: {PACKS_ENV}: {e}; using core + code only");
-            Grammar::core_and_code()
+    GRAMMAR
+        .get_or_init(|| {
+            build_with(None, &[]).unwrap_or_else(|e| {
+                eprintln!("code-runes: {e}; using core + code only");
+                (Grammar::core_and_code(), None)
+            })
         })
-    })
+        .0
 }

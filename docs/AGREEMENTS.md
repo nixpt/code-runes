@@ -1,0 +1,104 @@
+# Agreements
+
+A glyph means nothing on its own. 💰 is sales `REVENUE` only because both
+sides loaded the sales pack; to anyone else it's an emoji. An **agreement**
+writes that understanding down: which packs are in force, and which glyph
+stands for which rune.
+
+- Inside one agreement, a glyph has exactly one meaning; otherwise nobody
+  could read it back.
+- Between agreements, the same glyph can mean different things. A café's 💰
+  can be one item's takings while a sales desk's 💰 is a quarter's revenue.
+- Without the agreement, a glyph stream reads as noise. That is a feature: the
+  meaning lives with the people who agreed on it.
+
+## The file
+
+`agreements/NAME.json`:
+
+```json
+{
+  "name": "darjeeling-cafe",
+  "doc": "A cafe's till and pantry: 💰 is one item's takings, 🌱 asks what stock is fresh",
+  "packs": ["../packs/cafe.json"],
+  "glyphs": {
+    "SALESLINE": "💰",
+    "STOCKCHECK": "🌱"
+  }
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | 1 to 64 of `a-z`, `0-9`, `-`. Envelopes cite it; the file is named after it. |
+| `doc` | One line: who agreed, and for what. |
+| `packs` | Pack files, relative to the agreement file. Core and code are always loaded. |
+| `glyphs` | Optional. Intent name → the glyph it carries here. Any intent can be given one, core and code included. |
+
+## Using one
+
+```text
+$ code-runes unglyph --agreement agreements/sales-desk.json '[💰:start=2026-11-01:end=2026-11-30]'
+[REVENUE:start=2026-11-01:end=2026-11-30]
+
+$ code-runes unglyph --agreement agreements/darjeeling-cafe.json \
+    '[💰:date=2026-12-10:item=first flush darjeeling tea:qty=16:revenue=INR2880]'
+[SALESLINE:date=2026-12-10:item=first flush darjeeling tea:qty=16:revenue=INR2880]
+
+$ code-runes check '[💰:start=2026-11-01:end=2026-11-30]'
+1: error: unknown intent "💰"
+```
+
+`--agreement FILE` works with every command, and `CODE_RUNES_AGREEMENT=FILE`
+sets it for every run, the prompt hook and the MCP server included.
+`--pack` files still add packs on top.
+
+To check an agreement, alone or with packs you might add to it:
+
+```text
+$ code-runes packs check --agreement agreements/darjeeling-cafe.json packs/sales.json
+glyph 💰 is used by both SALESLINE and REVENUE; free for REVENUE: 🧾 🪙 💳
+1 clash(es): these packs can't load together under agreement darjeeling-cafe
+```
+
+## Envelopes
+
+An envelope names the agreement its stream was written under:
+
+```json
+{"id": "m1", "from": {"name": "till"}, "runes": "[REVENUE:start=2026-11-01:end=2026-11-30]",
+ "confidence": 0.9, "agreement": "sales-desk"}
+```
+
+`code-runes envelope` refuses an envelope whose agreement isn't the one loaded,
+with no agreement counting as one. The runes inside an envelope are always in
+their ASCII form, so the names are exact; the agreement still decides which
+packs exist and how the reader shows them as glyphs.
+
+## Which glyphs can be used
+
+A glyph is any short symbol: no spaces, no `:` `[` `]` `=`, at most 32 bytes.
+
+- **Emoji.** About 1,400 distinct pictures, of which about 110 are faces. Use
+  whole emoji. A skin-tone or gender variant is the same base emoji with a
+  modifier and is easy to mistake for it.
+- **Platform styles don't count.** Apple's, Samsung's and Google's 😍 are
+  different drawings of one code point. The receiver can't tell which drawing
+  the sender saw, so they can't carry different meanings.
+- **Other scripts and symbols.** Letters and signs from any script (क, ॐ, ☸,
+  ⌘, ⚙) work like emoji, as long as the readers' fonts draw them.
+- **Your own glyphs.** Unicode's Private Use Areas (U+E000–U+F8FF, and planes
+  15 and 16, about 137,000 code points) are left for exactly this: assign
+  code points, draw them in your own font, and name them in an agreement.
+  Machines and models read them as code points, so meaning works everywhere.
+  People see them only where your font is installed; elsewhere they show as
+  boxes.
+
+## Glyphs and chromatessera's tiles
+
+These glyphs are plain labels: one symbol names one rune, and the agreement
+says which. Colour-coded tiles of the chromatessera kind are a different
+idea: the picture *encodes* bytes, with error correction, so a camera can read
+the data back with no agreement at all. The two can combine, with a whole rune
+stream carried as a tile's payload, but a tile is a transport for runes, not a
+glyph for one.

@@ -49,7 +49,7 @@ pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
 pub use glyphs::{expand_typed, from_glyphs, to_glyphs, typed_glyph};
-pub use packfile::{load_pack, load_pack_value, pack_clashes, Clash, PackError};
+pub use packfile::{load_pack, load_pack_value, pack_clashes, reglyph, Clash, PackError};
 pub use spec::{
     Field, IntentSpec, Kind, Pack, Role, ValueClass, CODE, CODE_TOKEN_MAX, CORE, MAX_PARAMS,
 };
@@ -106,6 +106,16 @@ impl Grammar {
         packfile::check_names(&all)?;
         Ok(Grammar {
             packs: Box::leak(all.into_boxed_slice()),
+        })
+    }
+
+    /// A grammar over exactly `packs`, after the same checks as
+    /// [`Grammar::with_packs`]. Use it for an agreement, whose packs may be
+    /// re-glyphed copies of core and code (see [`reglyph`]).
+    pub fn from_packs(packs: Vec<&'static Pack>) -> Result<Self, PackError> {
+        packfile::check_names(&packs)?;
+        Ok(Grammar {
+            packs: Box::leak(packs.into_boxed_slice()),
         })
     }
 

@@ -118,6 +118,10 @@ fare, a ticket. Don't make one for a single question; a core rune
 - **Glyphs** must be unique across every loaded pack. Obvious pictures
   clash (📈, 💰, 📜 were each taken twice in the first seven packs); run
   `code-runes packs check packs/*.json` to see every clash with free glyphs.
+- **Agreements** (`agreements/NAME.json`) name the packs two sides use and
+  may re-assign glyphs, so one glyph can mean different runes in different
+  agreements, never two in one. Read with `--agreement FILE` or
+  `CODE_RUNES_AGREEMENT`; see `docs/AGREEMENTS.md`.
 - `docs/PACKS.md` in the code-runes repo is the full reference.
 
 ## A tool that answers the pack

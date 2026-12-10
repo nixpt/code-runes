@@ -165,6 +165,60 @@ enum KindFull {
     Code { min: u8, max: u8 },
 }
 
+/// A glyph is any short symbol: an emoji, a letter from any script, a
+/// Private Use Area code point drawn by your own font.
+fn check_glyph(at: &str, g: &str) -> Result<(), PackError> {
+    if g.is_empty()
+        || g.len() > 32
+        || g.chars()
+            .any(|c| c.is_whitespace() || c.is_control() || ":[]=".contains(c))
+    {
+        return err(format!(
+            "{at}: glyph {g:?} must be a short symbol without spaces or : [ ] ="
+        ));
+    }
+    Ok(())
+}
+
+/// `packs` with some glyphs changed, for an agreement: `glyphs` pairs an
+/// intent name (in any of `packs`, core and code included) with the glyph
+/// it carries under the agreement. The packs keep their names and order;
+/// only the changed ones are copied. Check the result with
+/// [`crate::Grammar::from_packs`], since a new glyph can clash.
+pub fn reglyph(
+    packs: &[&'static Pack],
+    glyphs: &[(String, String)],
+) -> Result<Vec<&'static Pack>, PackError> {
+    let mut left: Vec<&(String, String)> = glyphs.iter().collect();
+    let mut out = Vec::with_capacity(packs.len());
+    for &p in packs {
+        if !p
+            .intents
+            .iter()
+            .any(|i| left.iter().any(|(n, _)| n == i.name))
+        {
+            out.push(p);
+            continue;
+        }
+        let mut intents: Vec<IntentSpec> = p.intents.to_vec();
+        for it in &mut intents {
+            if let Some(pos) = left.iter().position(|(n, _)| n == it.name) {
+                let (name, g) = left.remove(pos);
+                check_glyph(name, g)?;
+                it.glyph = Some(leak(g.clone()));
+            }
+        }
+        out.push(Box::leak(Box::new(Pack {
+            intents: Box::leak(intents.into_boxed_slice()),
+            ..*p
+        })));
+    }
+    if let Some((name, _)) = left.first() {
+        return err(format!("glyph given for {name}, which no loaded pack has"));
+    }
+    Ok(out)
+}
+
 fn leak(s: String) -> &'static str {
     Box::leak(s.into_boxed_str())
 }
@@ -239,15 +293,7 @@ fn build_intent(pack: &str, values: ValueClass, it: IntentFile) -> Result<Intent
         return err(format!("{at}: doc is one line of 1 to 200 bytes"));
     }
     if let Some(g) = &it.glyph {
-        if g.is_empty()
-            || g.len() > 32
-            || g.chars()
-                .any(|c| c.is_whitespace() || c.is_control() || ":[]=".contains(c))
-        {
-            return err(format!(
-                "{at}: glyph {g:?} must be a short symbol without spaces or : [ ] ="
-            ));
-        }
+        check_glyph(&at, g)?;
     }
     let mut keys = HashSet::new();
     let mut fixed = 0usize;

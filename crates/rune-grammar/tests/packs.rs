@@ -1,7 +1,7 @@
 //! Packs from files and the typed kinds they bring (date, time, money, code).
 
 use rune_grammar::{
-    load_pack, load_pack_value, pack_clashes, parse_line, Clash, Fsm, Grammar, Kind,
+    load_pack, load_pack_value, pack_clashes, parse_line, reglyph, Clash, Fsm, Grammar, Kind,
 };
 
 const TRAVEL: &str = r#"{
@@ -281,4 +281,30 @@ fn pack_clashes_lists_every_clash() {
     assert_eq!(e, c[0].to_string());
     // Each pack alone is fine.
     assert!(pack_clashes(&[a]).is_empty() && pack_clashes(&[b]).is_empty());
+}
+
+/// An agreement can give any intent, core included, another glyph; the
+/// grammar built from it reads that glyph and refuses a clash.
+#[test]
+fn reglyph_moves_glyphs_and_keeps_them_unique() {
+    let core = Grammar::core().packs().to_vec();
+    let packs = reglyph(&core, &[("SEARCH".into(), "🌱".into())]).unwrap();
+    let g = Grammar::from_packs(packs).unwrap();
+    let (_, search) = g.intent("SEARCH").unwrap();
+    assert_eq!(search.glyph, Some("🌱"));
+    // The original core grammar is unchanged.
+    assert_ne!(
+        Grammar::core().intent("SEARCH").unwrap().1.glyph,
+        Some("🌱")
+    );
+    // Taking PLAN's glyph for SEARCH leaves two intents on one glyph.
+    let plan = Grammar::core().intent("PLAN").unwrap().1.glyph.unwrap();
+    let clash = reglyph(&core, &[("SEARCH".into(), plan.into())]).unwrap();
+    assert!(Grammar::from_packs(clash)
+        .unwrap_err()
+        .to_string()
+        .contains("glyph"));
+    // A glyph for an intent nobody loaded, or a bad glyph, is refused.
+    assert!(reglyph(&core, &[("FLIGHTS".into(), "✈️".into())]).is_err());
+    assert!(reglyph(&core, &[("SEARCH".into(), "a b".into())]).is_err());
 }
