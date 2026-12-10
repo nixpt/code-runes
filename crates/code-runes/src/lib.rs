@@ -16,6 +16,7 @@ pub mod caison_io;
 pub mod exec;
 pub mod hook;
 pub mod mcp;
+pub mod mode;
 pub mod packs;
 pub mod translate;
 
