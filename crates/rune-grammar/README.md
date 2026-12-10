@@ -13,6 +13,9 @@ A rune is one operation on one line:
 
 A stream is rune lines joined by `\n`.
 
+[Try it in your browser](https://nixpt.github.io/code-runes/): this crate, compiled to
+WebAssembly, checks runes as you type and confines a small language model.
+
 ## Example
 
 ```rust

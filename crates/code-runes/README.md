@@ -10,6 +10,8 @@ lookups and returns all the results:
 [GREP:pattern=fn%20transition:glob=*.rs]
 ```
 
+[Try the grammar in your browser](https://nixpt.github.io/code-runes/), no install needed.
+
 Edits and test runs are never executed from a rune. `EDIT` and `TEST` name
 the site or the targets; the agent does the work with its own tools.
 
