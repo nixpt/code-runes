@@ -33,6 +33,7 @@ plugin/               Claude Code plugin: MCP server config + skill
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
 examples/             rune streams, a CAISON order, a CAISON config and task JSONL
+eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement
 crates/rune-grammar-wasm  the grammar engine for the browser (validator + token mask)
 site/                 the web page: a rune playground, and a small model writing rune streams under confinement
@@ -104,6 +105,8 @@ enforces kinds (`typed`). The same code serves every pack:
 - `lint`: canonical form (field order, required fields, value kinds)
   above the grammar.
 - `glyph_line`: optional human-facing rendering.
+- `explain` / `explain_stream`: one plain-English sentence per rune
+  (`code-runes explain`).
 
 Another vocabulary plugs in by writing a `Pack` table and building
 `Grammar::new(&[&MY_PACK])`; `tests/fsm_equiv.rs` does exactly that.
@@ -188,6 +191,21 @@ written, never run.
 [examples/tasks.jsonl](examples/tasks.jsonl) has 8 tasks; the 360M
 model's reports for them are in [docs/DEMO.md](docs/DEMO.md).
 
+## Runes to English
+
+`code-runes explain` turns a rune stream into one plain sentence per rune:
+
+```text
+$ printf '[DEF:symbol=parse_line:kind=fn]\n[GREP:pattern=fn%%20transition:glob=*.rs]\n' | code-runes explain
+Find where the fn `parse_line` is defined.
+Search for lines matching `fn transition` in files matching *.rs.
+```
+
+A line that is not a valid rune is reported with the reason, and the exit
+status is 1. `--json` prints one `{"line","ok","text"}` object per line.
+The other direction, English to runes, is being measured against the test
+set in [eval/translate](eval/translate/README.md) before a translator ships.
+
 ## Install
 
 Install the binary (it lands in `~/.cargo/bin`, which must be on `PATH`):
@@ -236,6 +254,7 @@ code-runes check [STREAM|-]                              validate + lint
 code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
 code-runes glyphs [STREAM|-]                             optional glyph line
+code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 

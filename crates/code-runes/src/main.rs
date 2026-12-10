@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use code_runes::caison_io::apply_config;
 use code_runes::mcp::{check_stream, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
-use rune_grammar::{glyph_line, parse_stream, Grammar};
+use rune_grammar::{explain_stream, glyph_line, parse_stream, Grammar};
 
 const USAGE: &str = "code-runes: rune streams for coding agents
 
@@ -15,6 +15,7 @@ usage:
   code-runes spec [--json]                                 print the grammar
   code-runes order FILE                                    CAISON order -> rune stream
   code-runes glyphs [STREAM|-]                             optional glyph line for humans
+  code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin.
@@ -147,6 +148,29 @@ fn real_main() -> Result<ExitCode, String> {
                 .collect();
             println!("{}", glyph_line(&g, &ops));
             Ok(ExitCode::SUCCESS)
+        }
+        "explain" => {
+            let g = Grammar::core_and_code();
+            let lines = explain_stream(&g, &input(one)?);
+            if json {
+                for l in &lines {
+                    let v = serde_json::json!({"line": l.line, "ok": l.ok, "text": l.text});
+                    println!("{v}");
+                }
+            } else {
+                for l in &lines {
+                    if l.ok {
+                        println!("{}", l.text);
+                    } else {
+                        println!("line {}: {}", l.line, l.text);
+                    }
+                }
+            }
+            Ok(if lines.iter().all(|l| l.ok) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
         }
         "mcp" => {
             let cfg = config(root, cfg_file)?;

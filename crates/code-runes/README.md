@@ -47,6 +47,7 @@ code-runes check [STREAM|-]                              validate + lint
 code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
 code-runes glyphs [STREAM|-]                             optional glyph line
+code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 
