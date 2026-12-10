@@ -120,6 +120,19 @@ fn mcp_lists_and_calls_tools() {
     assert!(text.contains("src/lib.rs:1: pub struct Engine;"), "{text}");
     let check = handle(&cfg, &json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"runes_check","arguments":{"stream":"[PLAN:step0=a:goal=b]"}}})).unwrap();
     assert_eq!(check["result"]["isError"], true);
+    // Economy: notes never fail a check; only an explicit max_runes does.
+    let two = "[ASK:question=a]\n[ASK:question=a]";
+    let noted = handle(&cfg, &json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"runes_check","arguments":{"stream":two}}})).unwrap();
+    assert_eq!(noted["result"]["isError"], false);
+    let text = noted["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("note: rune 2: same rune as rune 1"), "{text}");
+    let over = handle(&cfg, &json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"runes_check","arguments":{"stream":two,"max_runes":1}}})).unwrap();
+    assert_eq!(over["result"]["isError"], true);
+    let text = over["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("note: stream: 2 runes, over the budget of 1"),
+        "{text}"
+    );
     let bad = handle(&cfg, &json!({"jsonrpc":"2.0","id":5,"method":"nope"})).unwrap();
     assert_eq!(bad["error"]["code"], -32601);
 }

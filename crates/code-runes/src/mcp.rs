@@ -8,7 +8,7 @@
 
 use std::io::{BufRead, Write};
 
-use rune_grammar::{lint, parse_stream, Grammar};
+use rune_grammar::{economy, lint, over_budget, parse_stream, Budget, Grammar};
 use serde_json::{json, Value};
 
 use crate::caison_io::order_to_ops;
@@ -28,7 +28,8 @@ Example: [READ:span0=src/lib.rs#1-40:span1=Cargo.toml]\\n[DEF:symbol=parse_line:
 
 const CHECK_DESC: &str = "Validate a rune stream (core intents and the code pack) without running it. \
 Returns, per line, ok or the parse error, lint findings (field order, required fields, list indices, value kinds) \
-and the canonical ASCII form.";
+and the canonical ASCII form. Economy notes (a free-text value over 60 characters, a repeated rune, a stream over \
+8 runes) follow as `note:` lines and do not fail the check. With max_runes, a longer stream fails.";
 
 const SPEC_DESC: &str =
     "Return the rune grammar as JSON: every intent, its fields in canonical order, \
@@ -46,7 +47,13 @@ fn tools() -> Value {
     json!([
         {"name": "runes_batch", "description": BATCH_DESC, "inputSchema": stream_schema,
          "annotations": {"readOnlyHint": true, "openWorldHint": false}},
-        {"name": "runes_check", "description": CHECK_DESC, "inputSchema": stream_schema,
+        {"name": "runes_check", "description": CHECK_DESC, "inputSchema": {
+            "type": "object",
+            "properties": {
+                "stream": {"type": "string", "description": "Rune stream, one op per line"},
+                "max_runes": {"type": "integer", "minimum": 1, "description": "Optional budget: fail if the stream has more runes"}
+            },
+            "required": ["stream"]},
          "annotations": {"readOnlyHint": true, "openWorldHint": false}},
         {"name": "runes_spec", "description": SPEC_DESC,
          "inputSchema": {"type": "object", "properties": {}},
@@ -61,9 +68,16 @@ fn tools() -> Value {
 
 /// Validate and lint a stream; one report line per rune line.
 pub fn check_stream(text: &str) -> (String, bool) {
+    check_stream_budget(text, Budget::default())
+}
+
+/// [`check_stream`] with a budget: economy notes are added after the
+/// per-line results, and a stream over `budget.max_runes` fails.
+pub fn check_stream_budget(text: &str, budget: Budget) -> (String, bool) {
     let g = Grammar::core_and_code();
     let mut out = String::new();
     let mut all_ok = true;
+    let mut ops = Vec::new();
     for (line, r) in parse_stream(&g, text) {
         match r {
             Err(e) => {
@@ -71,6 +85,7 @@ pub fn check_stream(text: &str) -> (String, bool) {
                 out.push_str(&format!("{line}: error: {e}\n"));
             }
             Ok(op) => {
+                ops.push(op.clone());
                 let l = lint(&g, &op);
                 if l.is_empty() {
                     out.push_str(&format!("{line}: ok {}\n", op.to_compact()));
@@ -88,6 +103,15 @@ pub fn check_stream(text: &str) -> (String, bool) {
                 }
             }
         }
+    }
+    for n in economy(&g, &ops, budget) {
+        match n.rune {
+            Some(i) => out.push_str(&format!("note: rune {i}: {}\n", n.message)),
+            None => out.push_str(&format!("note: stream: {}\n", n.message)),
+        }
+    }
+    if over_budget(&ops, budget) {
+        all_ok = false;
     }
     (out, all_ok)
 }
@@ -129,7 +153,13 @@ fn call_tool(cfg: &Config, params: &Value) -> Value {
     match name {
         "runes_batch" => text_result(render(&run_stream(cfg, &arg("stream"))), false),
         "runes_check" => {
-            let (out, ok) = check_stream(&arg("stream"));
+            let budget = Budget {
+                max_runes: args
+                    .get("max_runes")
+                    .and_then(Value::as_u64)
+                    .map(|n| n as usize),
+            };
+            let (out, ok) = check_stream_budget(&arg("stream"), budget);
             text_result(out, !ok)
         }
         "runes_spec" => text_result(Grammar::core_and_code().to_json().to_string(), false),
