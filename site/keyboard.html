@@ -91,6 +91,9 @@ pre.copy{margin:10px 0;padding:12px;background:var(--bg);border:1px solid var(--
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--soft);font-size:14px}
+[hidden]{display:none!important}
+.key img.g{width:26px;height:26px;object-fit:contain}
+.tape img.gl{width:20px;height:20px;object-fit:contain}
 @media(max-width:600px){.tape li{grid-template-columns:2em minmax(0,1fr)}.tape .act{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.key,.toast{transition:none}}
 </style>
@@ -140,6 +143,12 @@ footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--s
       <input type="file" id="agfile" accept=".json,application/json" class="vh">
     </div>
     <p class="status" id="ag-status">An agreement is what two sides settle on: which packs, and which glyph means which rune. The same 💰 can mean different runes under different agreements.</p>
+    <div class="row" id="ag-patterns" hidden></div>
+    <div class="field" id="ag-decode-row" hidden>
+      <label for="ag-decode">Decode a pattern <span class="hint">, type or paste it</span></label>
+      <input type="text" id="ag-decode" autocomplete="off" spellcheck="false">
+    </div>
+    <pre class="preview mono" id="ag-decoded" hidden></pre>
   </section>
 
   <section class="ed panel" id="editor" aria-labelledby="ed-h">

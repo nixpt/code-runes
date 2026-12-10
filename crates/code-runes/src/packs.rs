@@ -4,18 +4,27 @@
 //! `CODE_RUNES_AGREEMENT`.
 //!
 //! An agreement is what two sides settle on before glyphs mean anything:
-//! which packs are loaded, and which glyph stands for which rune. Two
+//! which packs are loaded, which glyph stands for which rune, which picture
+//! draws a glyph, and which glyph pattern stands for a whole stream. Two
 //! agreements may give one glyph different meanings; inside one agreement a
-//! glyph has exactly one. The file:
+//! glyph or pattern has exactly one. The file:
 //!
 //! ```json
 //! {"name": "darjeeling-cafe", "doc": "The cafe's till and pantry",
 //!  "packs": ["../packs/cafe.json"],
-//!  "glyphs": {"SALESLINE": "💰"}}
+//!  "glyphs": {"SALESLINE": "💰"},
+//!  "pictures": {"SALESLINE": "pics/till.svg"},
+//!  "patterns": [{"glyphs": "🧾🪙", "means": "a sale",
+//!                "stream": "[SALESLINE:date=2026-12-10:item=tea]"}]}
 //! ```
 //!
 //! `packs` are pack files, relative to the agreement file. `glyphs` gives
 //! any intent (core and code included) the glyph it carries here.
+//! `pictures` gives an intent's key a picture (`.svg`, `.png` or `.gif`,
+//! relative to the agreement file); it is display only, the glyph text stays
+//! the glyph. `patterns` are agreed glyph sequences: a line that is exactly
+//! one expands to its rune stream. The shape and the checks live in
+//! [`rune_grammar::agreement`], shared with the browser build.
 //!
 //! A pack file is the JSON that [`rune_grammar::load_pack`] reads, with one
 //! addition handled here: an `enum` kind may give `"values_file": "menu.txt"`
@@ -26,9 +35,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use rune_grammar::agreement::{Agreement as SharedAgreement, Pattern};
 use rune_grammar::{load_pack_value, reglyph, Grammar, Pack};
 
-static GRAMMAR: OnceLock<(Grammar, Option<&'static str>)> = OnceLock::new();
+/// The process grammar, and what the agreement in force adds to it.
+struct Process {
+    grammar: Grammar,
+    agreement: Option<&'static str>,
+    patterns: Vec<Pattern>,
+}
+
+static PROCESS: OnceLock<Process> = OnceLock::new();
 
 /// Environment variable naming pack files, separated by `:`.
 pub const PACKS_ENV: &str = "CODE_RUNES_PACKS";
@@ -101,49 +118,54 @@ pub struct Agreement {
     pub packs: Vec<&'static Pack>,
     /// Intent name and the glyph it carries under the agreement.
     pub glyphs: Vec<(String, String)>,
+    /// Intent name and the picture that draws its key.
+    pub pictures: Vec<(String, String)>,
+    /// Agreed glyph sequences and the streams they stand for.
+    pub patterns: Vec<Pattern>,
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AgreementFile {
-    name: String,
-    doc: String,
-    #[serde(default)]
-    packs: Vec<String>,
-    #[serde(default)]
-    glyphs: std::collections::BTreeMap<String, String>,
-}
-
-/// Read an agreement file and the packs it names.
+/// Read an agreement file and the packs it names, checking it whole: the
+/// file's shape, its glyphs against the packs in force, its pictures (intent,
+/// file type, file exists next to the agreement), and its patterns (unique,
+/// not an intent's glyph, streams that check clean).
 pub fn read_agreement(path: &Path) -> Result<Agreement, String> {
     let at = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
     let text = std::fs::read_to_string(path).map_err(|e| at(&e))?;
-    let f: AgreementFile = serde_json::from_str(&text).map_err(|e| at(&e))?;
-    if f.name.is_empty()
-        || f.name.len() > 64
-        || !f
-            .name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
-        return Err(at(&format!(
-            "agreement name {:?}: 1 to 64 of a-z, 0-9 and -",
-            f.name
-        )));
-    }
-    if f.doc.trim().is_empty() || f.doc.contains(['\n', '\r']) {
-        return Err(at(&"doc is one line"));
-    }
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| at(&e))?;
+    let a = SharedAgreement::from_json(&v).map_err(|e| at(&e))?;
     let dir = path.parent().unwrap_or(Path::new("."));
     let mut packs = Vec::new();
-    for p in &f.packs {
-        packs.push(read_pack(&dir.join(p))?);
+    for p in &a.packs {
+        match p {
+            serde_json::Value::String(s) => packs.push(read_pack(&dir.join(s))?),
+            inline => {
+                packs.push(load_pack_value(inline.clone()).map_err(|e| at(&e))?);
+            }
+        }
+    }
+    // The grammar in force under this agreement, for its patterns.
+    let mut all = Grammar::core_and_code().packs().to_vec();
+    all.extend(packs.iter().copied());
+    let reglyphed = reglyph(&all, &a.glyphs).map_err(|e| at(&e))?;
+    let g =
+        Grammar::from_packs(reglyphed).map_err(|e| at(&format!("agreement {}: {e}", a.name)))?;
+    a.check(&g).map_err(|e| at(&e))?;
+    for (intent, picture) in &a.pictures {
+        let p = dir.join(picture);
+        if !p.is_file() {
+            return Err(at(&format!(
+                "picture {picture:?} for {intent}: {} not found",
+                p.display()
+            )));
+        }
     }
     Ok(Agreement {
-        name: Box::leak(f.name.into_boxed_str()),
-        doc: f.doc,
+        name: Box::leak(a.name.into_boxed_str()),
+        doc: a.doc,
         packs,
-        glyphs: f.glyphs.into_iter().collect(),
+        glyphs: a.glyphs,
+        pictures: a.pictures,
+        patterns: a.patterns,
     })
 }
 
@@ -155,28 +177,61 @@ pub fn env_agreement() -> Option<PathBuf> {
 }
 
 /// Core + code + the agreement's packs + `files` (then [`PACKS_ENV`]), with
-/// the agreement's glyphs applied, unchecked. With the agreement's name.
-pub fn gather(
+/// the agreement's glyphs applied, unchecked. With the agreement, if any.
+fn assemble(
     agreement: Option<&Path>,
     files: &[PathBuf],
-) -> Result<(Vec<&'static Pack>, Option<&'static str>), String> {
+) -> Result<(Vec<&'static Pack>, Option<Agreement>), String> {
     let mut packs: Vec<&'static Pack> = Grammar::core_and_code().packs().to_vec();
-    let (mut name, mut glyphs, mut at) = (None, Vec::new(), None);
+    let (mut read, mut at) = (None, None);
     if let Some(path) = agreement.map(Path::to_path_buf).or_else(env_agreement) {
         let a = read_agreement(&path)?;
-        name = Some(a.name);
-        packs.extend(a.packs);
-        glyphs = a.glyphs;
+        packs.extend(a.packs.iter().copied());
+        read = Some(a);
         at = Some(path);
     }
     for f in files.iter().cloned().chain(env_pack_files()) {
         packs.push(read_pack(&f)?);
     }
+    let glyphs: Vec<(String, String)> = read.as_ref().map(|a| a.glyphs.clone()).unwrap_or_default();
     let packs = reglyph(&packs, &glyphs).map_err(|e| match &at {
         Some(a) => format!("{}: {e}", a.display()),
         None => e.to_string(),
     })?;
-    Ok((packs, name))
+    Ok((packs, read))
+}
+
+/// Core + code + the agreement's packs + `files` (then [`PACKS_ENV`]), with
+/// the agreement's glyphs applied, unchecked. With the agreement's name.
+pub fn gather(
+    agreement: Option<&Path>,
+    files: &[PathBuf],
+) -> Result<(Vec<&'static Pack>, Option<&'static str>), String> {
+    let (packs, read) = assemble(agreement, files)?;
+    Ok((packs, read.map(|a| a.name)))
+}
+
+/// The process grammar, and what the agreement adds to it.
+fn build_process(agreement: Option<&Path>, files: &[PathBuf]) -> Result<Process, String> {
+    let (packs, read) = assemble(agreement, files)?;
+    let name = read.as_ref().map(|a| a.name);
+    let patterns = read.map(|a| a.patterns).unwrap_or_default();
+    if name.is_none() && packs.len() == Grammar::core_and_code().packs().len() {
+        return Ok(Process {
+            grammar: Grammar::core_and_code(),
+            agreement: None,
+            patterns,
+        });
+    }
+    let grammar = Grammar::from_packs(packs).map_err(|e| match name {
+        Some(n) => format!("agreement {n}: {e}"),
+        None => e.to_string(),
+    })?;
+    Ok(Process {
+        grammar,
+        agreement: name,
+        patterns,
+    })
 }
 
 /// Core + code + the packs in `files`, then those in [`PACKS_ENV`], under
@@ -185,48 +240,57 @@ pub fn build(files: &[PathBuf]) -> Result<Grammar, String> {
     build_with(None, files).map(|(g, _)| g)
 }
 
-/// [`gather`], checked: the grammar, and the agreement's name if any.
+/// The checked grammar, and the agreement's name if any.
 pub fn build_with(
     agreement: Option<&Path>,
     files: &[PathBuf],
 ) -> Result<(Grammar, Option<&'static str>), String> {
-    let (packs, name) = gather(agreement, files)?;
-    if name.is_none() && packs.len() == Grammar::core_and_code().packs().len() {
-        return Ok((Grammar::core_and_code(), None));
-    }
-    let g = Grammar::from_packs(packs).map_err(|e| match name {
-        Some(n) => format!("agreement {n}: {e}"),
-        None => e.to_string(),
-    })?;
-    Ok((g, name))
+    let p = build_process(agreement, files)?;
+    Ok((p.grammar, p.agreement))
 }
 
 /// Fix the process grammar from `--pack` files (and the env). Call once,
 /// before [`grammar`]; a second call returns the grammar already fixed.
 pub fn init(agreement: Option<&Path>, files: &[PathBuf]) -> Result<Grammar, String> {
-    if let Some((g, _)) = GRAMMAR.get() {
-        return Ok(*g);
+    if let Some(p) = PROCESS.get() {
+        return Ok(p.grammar);
     }
-    let g = build_with(agreement, files)?;
-    Ok(GRAMMAR.get_or_init(|| g).0)
+    let p = build_process(agreement, files)?;
+    Ok(PROCESS.get_or_init(|| p).grammar)
 }
 
 /// The agreement the process grammar was built under, if any.
 pub fn agreement_name() -> Option<&'static str> {
     grammar();
-    GRAMMAR.get().and_then(|(_, n)| *n)
+    PROCESS.get().and_then(|p| p.agreement)
+}
+
+/// The patterns of the agreement in force, if any.
+pub fn patterns() -> &'static [Pattern] {
+    grammar();
+    PROCESS.get().map(|p| p.patterns.as_slice()).unwrap_or(&[])
+}
+
+/// `text` with every line that is exactly an agreed pattern replaced by its
+/// stream. Without an agreement, or one with no patterns, it is unchanged.
+pub fn expand_patterns(text: &str) -> String {
+    rune_grammar::agreement::expand(patterns(), text)
 }
 
 /// The process grammar. Without [`init`], it is core + code + the packs in
 /// [`PACKS_ENV`]; a pack that fails to load is reported on stderr and the
 /// grammar falls back to core + code, so a bad pack never breaks a hook.
 pub fn grammar() -> Grammar {
-    GRAMMAR
+    PROCESS
         .get_or_init(|| {
-            build_with(None, &[]).unwrap_or_else(|e| {
+            build_process(None, &[]).unwrap_or_else(|e| {
                 eprintln!("code-runes: {e}; using core + code only");
-                (Grammar::core_and_code(), None)
+                Process {
+                    grammar: Grammar::core_and_code(),
+                    agreement: None,
+                    patterns: Vec::new(),
+                }
             })
         })
-        .0
+        .grammar
 }

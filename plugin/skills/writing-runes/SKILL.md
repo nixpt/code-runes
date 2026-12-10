@@ -120,8 +120,11 @@ fare, a ticket. Don't make one for a single question; a core rune
   `code-runes packs check packs/*.json` to see every clash with free glyphs.
 - **Agreements** (`agreements/NAME.json`) name the packs two sides use and
   may re-assign glyphs, so one glyph can mean different runes in different
-  agreements, never two in one. Read with `--agreement FILE` or
-  `CODE_RUNES_AGREEMENT`; see `docs/AGREEMENTS.md`.
+  agreements, never two in one. An agreement can also give an intent a
+  `picture` (an `.svg`, `.png` or `.gif`, display only) and agree on glyph
+  `patterns`: a line that is exactly a pattern expands to its rune stream.
+  Read with `--agreement FILE` or `CODE_RUNES_AGREEMENT`; see
+  `docs/AGREEMENTS.md`.
 - `docs/PACKS.md` in the code-runes repo is the full reference.
 
 ## A tool that answers the pack

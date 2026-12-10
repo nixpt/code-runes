@@ -130,7 +130,7 @@ try {
   expect((await copyText()).split("\n").length === 2, "stream kept across reload", await copyText());
 
   // Agreements: the same 💰 is a different rune under each, nothing under none.
-  const glyphOfKey = (name) => page.$eval(`.key[data-intent="${name}"] .g`, (g) => g.textContent).catch(() => null);
+  const glyphOfKey = (name) => page.$eval(`.key[data-intent="${name}"] .g`, (g) => g.tagName === "IMG" ? g.alt : g.textContent).catch(() => null);
   const pick = async (name) => {
     await page.select("#ag-select", name);
     await page.waitForFunction((n) => document.querySelector("#ag-status").textContent.includes(n ? `agreement ${n}` : "No agreement"), {}, name);
@@ -161,7 +161,24 @@ try {
   expect((await glyphOfKey("SEARCH")) === "\uee00", "runes-glyphs: SEARCH is U+EE00", await glyphOfKey("SEARCH"));
   const drawn = await page.evaluate(async () => { await document.fonts.load('26px "Code Runes"', "\uee00"); return document.fonts.check('26px "Code Runes"', "\uee00"); });
   expect(drawn, "the Code Runes font loads and draws U+EE00", drawn);
+  // The agreement's pictures draw the keys; the glyph text stays alt.
+  const pic = await page.$eval('.key[data-intent="SEARCH"] .g', (g) => ({ tag: g.tagName, src: g.getAttribute("src"), alt: g.alt }));
+  expect(pic.tag === "IMG" && pic.src.endsWith("glyphs/glyphs/search.svg") && pic.alt === "\uee00",
+    "the agreement's picture is on the key, with the glyph as alt", pic);
+  // Its patterns are listed, a tap inserts the stream, and a typed one decodes.
+  const pats = await page.$$eval("#ag-patterns button", (bs) => bs.map((b) => b.textContent));
+  expect(pats.length === 2 && pats.includes("👁✅"), "the agreement's patterns are listed", pats);
+  await press("#clear");
+  await press('#ag-patterns button[data-pattern="0"]');
+  const inserted = await copyText();
+  expect(inserted.includes("[REFLECT:subject=build:question=green]") && inserted.includes("[VERIFY:claim=green:evidence0=tests]"),
+    "a tapped pattern inserts its stream", inserted);
+  await page.type("#ag-decode", "👁✅");
+  await page.waitForFunction(() => !document.getElementById("ag-decoded").hidden);
+  const decoded = await page.$eval("#ag-decoded", (p) => p.textContent);
+  expect(decoded.includes("[REFLECT:subject=build:question=green]"), "a typed pattern decodes", decoded);
   await pick("");
+  expect(await page.$eval("#ag-patterns", (p) => p.hidden), "no agreement: the pattern list is hidden", "shown");
   expect((await glyphOfKey("REVENUE")) === null && (await page.$$eval(".key", (ks) => ks.length)) === 24,
     "no agreement: back to the 24 standard keys", await page.$$eval(".key", (ks) => ks.length));
 

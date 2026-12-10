@@ -31,6 +31,7 @@
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
+pub mod agreement;
 pub mod codec;
 pub mod economy;
 pub mod envelope;
