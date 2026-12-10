@@ -1,0 +1,14 @@
+# Find tickets
+[TIXFIND:status=open]
+[TIXFIND:priority=urgent]
+[TIXFIND:customer=C1001]
+
+# Show one ticket's history
+[TIXSHOW:ticket=T1001]
+
+# Queue summary
+[TIXQUEUE]
+
+# Actions are named, never run
+[TIXACT:ticket=T1001:action=reply:message=Please try resetting your password from the sign in page]
+[TIXACT:ticket=T1002:action=escalate:priority=urgent:message=Customer reported duplicate charge]

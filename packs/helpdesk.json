@@ -1,0 +1,311 @@
+{
+  "name": "helpdesk",
+  "typed": true,
+  "values": {
+    "class": "text"
+  },
+  "intents": [
+    {
+      "name": "TIXFIND",
+      "glyph": "\ud83c\udf9f\ufe0f",
+      "role": "read",
+      "doc": "Find tickets by status, priority or customer",
+      "fields": [
+        {
+          "field": "one",
+          "name": "status",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "open",
+              "pending",
+              "resolved",
+              "closed"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "priority",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "customer",
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "TIXSHOW",
+      "glyph": "\ud83d\udd0e",
+      "role": "read",
+      "doc": "Show one ticket's history",
+      "fields": [
+        {
+          "field": "one",
+          "name": "ticket",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        }
+      ]
+    },
+    {
+      "name": "TIXQUEUE",
+      "glyph": "\ud83d\udcca",
+      "role": "read",
+      "doc": "Summarise the queue: counts by status and priority, and the oldest open ticket",
+      "fields": []
+    },
+    {
+      "name": "TIXROW",
+      "glyph": "\ud83d\udcc4",
+      "role": "message",
+      "doc": "Result: one ticket summary",
+      "fields": [
+        {
+          "field": "one",
+          "name": "ticket",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        },
+        {
+          "field": "one",
+          "name": "customer",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        },
+        {
+          "field": "one",
+          "name": "subject",
+          "required": true
+        },
+        {
+          "field": "one",
+          "name": "status",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "open",
+              "pending",
+              "resolved",
+              "closed"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "priority",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "created",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "updated",
+          "kind": "date"
+        }
+      ]
+    },
+    {
+      "name": "TIXCOUNT",
+      "glyph": "\ud83d\udd22",
+      "role": "message",
+      "doc": "Result: a queue count for one group (by status or by priority)",
+      "fields": [
+        {
+          "field": "one",
+          "name": "by",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "status",
+              "priority"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "name",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "open",
+              "pending",
+              "resolved",
+              "closed",
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "count",
+          "required": true,
+          "kind": {
+            "kind": "int_range",
+            "min": 0,
+            "max": 9999
+          }
+        }
+      ]
+    },
+    {
+      "name": "TIXLOG",
+      "glyph": "\ud83d\udcdc",
+      "role": "message",
+      "doc": "Result: one ticket history event",
+      "fields": [
+        {
+          "field": "one",
+          "name": "ticket",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        },
+        {
+          "field": "one",
+          "name": "at",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "actor",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        },
+        {
+          "field": "one",
+          "name": "kind",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "opened",
+              "reply",
+              "status",
+              "note"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "note",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "TIXACT",
+      "glyph": "\ud83d\udee0\ufe0f",
+      "role": "write",
+      "doc": "Name a ticket action (reply, change status, escalate); never run from a rune",
+      "fields": [
+        {
+          "field": "one",
+          "name": "ticket",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 2,
+            "max": 8
+          }
+        },
+        {
+          "field": "one",
+          "name": "action",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "reply",
+              "status",
+              "escalate"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "status",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "open",
+              "pending",
+              "resolved",
+              "closed"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "priority",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "message"
+        }
+      ]
+    }
+  ]
+}

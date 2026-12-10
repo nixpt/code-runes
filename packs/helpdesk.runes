@@ -1,0 +1,17 @@
+# Requests
+[TIXFIND:status=open]
+[TIXFIND:priority=urgent]
+[TIXFIND:customer=C1001]
+[TIXSHOW:ticket=T1001]
+[TIXQUEUE]
+
+# Results
+[TIXROW:ticket=T1001:customer=C1001:subject=Cannot log in to account:status=open:priority=high:created=2026-11-01:updated=2026-11-03]
+[TIXCOUNT:by=status:name=open:count=4]
+[TIXCOUNT:by=priority:name=high:count=2]
+[TIXLOG:ticket=T1001:at=2026-11-01:actor=C1001:kind=opened:note=Cannot log in after password reset]
+
+# Actions (named, never run)
+[TIXACT:ticket=T1001:action=reply:message=Please try resetting your password from the sign in page]
+[TIXACT:ticket=T1002:action=status:status=pending:message=Waiting for billing team review]
+[TIXACT:ticket=T1002:action=escalate:priority=urgent:message=Customer reported duplicate charge]
