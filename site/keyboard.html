@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rune keyboard</title>
-<meta name="claude:search" content="An on-screen keyboard for writing rune streams: keys for the 11 core intents, the 10 code-pack runes and three gestures. Tap a key, fill in its fields, and the line is built in canonical order and checked by the grammar engine. Copy the stream as runes, in glyph form or as a glyph line. Looks like a blue keyboard case with white keycaps.">
+<meta name="claude:search" content="An on-screen keyboard for writing rune streams: keys for the 11 core intents, the 10 code-pack runes, three gestures, and any domain pack you load, such as travel. Tap a key, fill in its fields, and the line is built in canonical order and checked by the grammar engine. Copy the stream as runes, in glyph form or as a glyph line. Looks like a blue keyboard case with white keycaps.">
 <meta name="description" content="Tap glyph keys to write rune streams that the grammar accepts, then copy them into any agent harness.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -40,6 +40,13 @@ h2{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 10px}
 .key .g{font-size:26px;line-height:1}
 .key .n{font:600 11px/1 "JetBrains Mono",monospace;letter-spacing:.02em}
 .key.code{background:var(--cap2)}
+.key.pack{background:#fff3c4;color:#1a1400}
+:root[data-theme=dark] .key.pack{background:#4a3f12;color:#fff6d8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .key.pack{background:#4a3f12;color:#fff6d8}}
+.packs{margin-top:22px}
+label.b{display:inline-flex;align-items:center}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
+.packs label.b:focus-within{outline:3px solid var(--hot);outline-offset:2px}
 .key.gesture{background:var(--hot);color:#1a0a00;min-height:60px}
 .key.gesture .n{font-family:Inter,sans-serif;font-size:12px}
 .key:hover{filter:brightness(1.04)}
@@ -58,10 +65,10 @@ h2{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 10px}
 .tape .act{display:flex;gap:4px}
 .big{font-size:64px;line-height:1;text-align:center;padding:12px 0}
 .empty{color:var(--soft);padding:10px 2px}
-button.b{appearance:none;font:600 15px/1 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer}
-button.b.main{background:var(--case);border-color:var(--case);color:#fff}
-button.b.sm{min-height:36px;min-width:36px;padding:0 10px;font-size:13px}
-button.b:disabled{opacity:.45;cursor:default}
+.b{appearance:none;font:600 15px/1 Inter,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;padding:0 14px;cursor:pointer}
+.b.main{background:var(--case);border-color:var(--case);color:#fff}
+.b.sm{min-height:36px;min-width:36px;padding:0 10px;font-size:13px}
+.b:disabled{opacity:.45;cursor:default}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{appearance:none;border:0;background:var(--bg);color:var(--ink);font:600 14px/1 Inter,sans-serif;min-height:40px;padding:0 12px;cursor:pointer}
@@ -114,9 +121,15 @@ footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--s
   <section class="kb" aria-label="Keyboard">
     <div class="case" id="case">
       <div class="group"><h3>Gestures: a whole reply on their own</h3><div class="keys g3" id="k-gesture"></div></div>
-      <div class="group"><h3>Core intents</h3><div class="keys" id="k-core"></div></div>
-      <div class="group"><h3>Code pack</h3><div class="keys" id="k-code"></div></div>
+      <div id="groups"></div>
     </div>
+    <div class="row packs">
+      <label class="b" for="packfile">Load a pack</label>
+      <input type="file" id="packfile" accept=".json,application/json" class="vh">
+      <button type="button" class="b" id="pk-travel">Travel pack</button>
+      <button type="button" class="b" id="pk-reset" hidden>Remove packs</button>
+    </div>
+    <p class="status" id="pk-status">A pack is a JSON file of a field's own runes: a café's menu, a warehouse's bins, a trip's flights.</p>
   </section>
 
   <section class="ed panel" id="editor" aria-labelledby="ed-h">

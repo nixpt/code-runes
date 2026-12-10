@@ -58,12 +58,128 @@ pub enum Kind {
         /// The allowed words.
         values: &'static [&'static str],
     },
+    /// A calendar date, `YYYY-MM-DD` (a real day: no February 30).
+    Date,
+    /// A 24-hour clock time, `HHMM` (`0930`, `2359`). Four digits, because
+    /// `:` is the field separator.
+    Time,
+    /// An amount with its ISO 4217 currency, `USD129.50`: three capital
+    /// letters, a whole number without leading zeros, and up to two decimals.
+    Money,
+    /// A code of capital letters and digits, `min..=max` long: an airport
+    /// (`SAN`), a SKU (`AB12C`), a bin (`A07`).
+    Code {
+        /// Shortest allowed code.
+        min: u8,
+        /// Longest allowed code.
+        max: u8,
+    },
+}
+
+/// Days in `month` (1-12) of `year`, Gregorian.
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+/// Can `p` grow into a `YYYY-MM-DD` date?
+fn date_prefix_ok(p: &str) -> bool {
+    let b = p.as_bytes();
+    if b.len() > 10 {
+        return false;
+    }
+    for (i, &c) in b.iter().enumerate() {
+        let ok = if i == 4 || i == 7 {
+            c == b'-'
+        } else {
+            c.is_ascii_digit()
+        };
+        if !ok {
+            return false;
+        }
+    }
+    let d = |i: usize| u32::from(b[i] - b'0');
+    // Month: 01..=12.
+    if b.len() > 5 && d(5) > 1 {
+        return false;
+    }
+    let month = if b.len() > 6 {
+        let m = d(5) * 10 + d(6);
+        if !(1..=12).contains(&m) {
+            return false;
+        }
+        Some(m)
+    } else {
+        None
+    };
+    // Day: 01..=days in the month (the year decides February). A month
+    // is only known once the whole year is, so b[0..4] exists here.
+    let dim = month
+        .map(|m| days_in_month(d(0) * 1000 + d(1) * 100 + d(2) * 10 + d(3), m))
+        .unwrap_or(31);
+    if b.len() > 8 && d(8) * 10 > dim {
+        return false;
+    }
+    if b.len() > 9 {
+        let day = d(8) * 10 + d(9);
+        if day == 0 || day > dim {
+            return false;
+        }
+    }
+    true
+}
+
+/// Can `p` grow into an `HHMM` time?
+fn time_prefix_ok(p: &str) -> bool {
+    let b = p.as_bytes();
+    b.len() <= 4
+        && b.iter().all(u8::is_ascii_digit)
+        && b.first().map_or(true, |&h| h <= b'2')
+        && (b.len() < 2 || b[0] < b'2' || b[1] <= b'3')
+        && b.get(2).map_or(true, |&m| m <= b'5')
+}
+
+/// Can `p` grow into a money value (`USD129.50`)?
+fn money_prefix_ok(p: &str) -> bool {
+    let b = p.as_bytes();
+    let cur = &b[..b.len().min(3)];
+    if !cur.iter().all(u8::is_ascii_uppercase) {
+        return false;
+    }
+    let amount = &b[cur.len()..];
+    let (whole, frac) = match amount.iter().position(|&c| c == b'.') {
+        Some(i) => (&amount[..i], Some(&amount[i + 1..])),
+        None => (amount, None),
+    };
+    if !whole.iter().all(u8::is_ascii_digit) || whole.len() > 12 {
+        return false;
+    }
+    if whole.len() > 1 && whole[0] == b'0' {
+        return false;
+    }
+    match frac {
+        None => true,
+        Some(f) => !whole.is_empty() && f.len() <= 2 && f.iter().all(u8::is_ascii_digit),
+    }
 }
 
 impl Kind {
     /// Is this kind enforced by the grammar in a typed pack?
     pub fn grammar_checked(&self) -> bool {
-        matches!(self, Kind::Bool | Kind::IntRange { .. } | Kind::Enum { .. })
+        matches!(
+            self,
+            Kind::Bool
+                | Kind::IntRange { .. }
+                | Kind::Enum { .. }
+                | Kind::Date
+                | Kind::Time
+                | Kind::Money
+                | Kind::Code { .. }
+        )
     }
 
     /// Is `v` a complete value of this kind? Kinds that are not
@@ -72,6 +188,14 @@ impl Kind {
         match self {
             Kind::Bool => v == "true" || v == "false",
             Kind::Enum { values } => values.contains(&v),
+            Kind::Date => v.len() == 10 && date_prefix_ok(v),
+            Kind::Time => v.len() == 4 && time_prefix_ok(v),
+            Kind::Money => money_prefix_ok(v) && v.len() > 3 && !v.ends_with('.'),
+            Kind::Code { min, max } => {
+                (usize::from(*min)..=usize::from(*max)).contains(&v.len())
+                    && v.bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            }
             Kind::IntRange { min, max } => {
                 !v.is_empty()
                     && v.bytes().all(|b| b.is_ascii_digit())
@@ -91,6 +215,16 @@ impl Kind {
         match self {
             Kind::Bool => "true".starts_with(p) || "false".starts_with(p),
             Kind::Enum { values } => values.iter().any(|v| v.starts_with(p)),
+            Kind::Date => date_prefix_ok(p),
+            Kind::Time => time_prefix_ok(p),
+            Kind::Money => money_prefix_ok(p),
+            Kind::Code { min, max } => {
+                min <= max
+                    && *max > 0
+                    && p.len() <= usize::from(*max)
+                    && p.bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+            }
             Kind::IntRange { min, max } => {
                 if p.is_empty() {
                     return min <= max;

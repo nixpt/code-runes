@@ -3,7 +3,7 @@
 //! Parsing is done by the `caison` crate; this module only maps the
 //! projected JSON onto runes and config fields.
 
-use rune_grammar::{encode, FieldValue, Grammar, Op};
+use rune_grammar::{encode, FieldValue, Op};
 use serde_json::Value;
 
 use crate::exec::Config;
@@ -53,7 +53,7 @@ pub fn order_to_ops(text: &str) -> Result<Vec<Converted>, String> {
         .map(bare)
         .and_then(Value::as_array)
         .ok_or("no `runes` array in the document")?;
-    let g = Grammar::core_and_code();
+    let g = crate::packs::grammar();
     let mut out = Vec::new();
     for (index, entry) in runes.iter().enumerate() {
         let Some(obj) = bare(entry).as_object() else {

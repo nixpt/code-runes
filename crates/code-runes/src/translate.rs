@@ -111,6 +111,10 @@ pub fn instructions(g: &Grammar) -> String {
                 Kind::IntRange { min, max } => format!("{min}..{max}"),
                 Kind::Bool => "true|false".into(),
                 Kind::Span => "path or path#START-END".into(),
+                Kind::Date => "YYYY-MM-DD".into(),
+                Kind::Time => "HHMM, 24-hour".into(),
+                Kind::Money => "currency then amount, like USD129.50".into(),
+                Kind::Code { min, max } => format!("{min} to {max} capital letters or digits"),
                 _ => continue,
             };
             s += &format!("{} {n}: {v}\n", i.name);

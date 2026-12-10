@@ -1,0 +1,79 @@
+{
+  "name": "travel",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "FLIGHTS",
+      "glyph": "✈️",
+      "role": "read",
+      "doc": "Find flights between two airports; without depart, the cheapest days",
+      "fields": [
+        { "field": "one", "name": "from", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "to", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "depart", "kind": "date" },
+        { "field": "one", "name": "back", "kind": "date" },
+        { "field": "one", "name": "adults", "kind": { "kind": "int_range", "min": 1, "max": 9 } },
+        { "field": "one", "name": "cabin", "kind": { "kind": "enum", "values": ["economy", "premium", "business", "first"] } },
+        { "field": "one", "name": "sort", "kind": { "kind": "enum", "values": ["price", "duration", "departure"] } },
+        { "field": "one", "name": "max_stops", "kind": { "kind": "int_range", "min": 0, "max": 3 } },
+        { "field": "one", "name": "max_price", "kind": "money" }
+      ]
+    },
+    {
+      "name": "FARE",
+      "glyph": "🎫",
+      "role": "message",
+      "doc": "Result: one flight offer",
+      "fields": [
+        { "field": "one", "name": "flight", "required": true, "kind": { "kind": "code", "min": 3, "max": 8 } },
+        { "field": "one", "name": "from", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "to", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "depart", "required": true, "kind": "date" },
+        { "field": "one", "name": "leaves", "kind": "time" },
+        { "field": "one", "name": "arrives", "kind": "time" },
+        { "field": "one", "name": "stops", "kind": { "kind": "int_range", "min": 0, "max": 3 } },
+        { "field": "one", "name": "price", "required": true, "kind": "money" },
+        { "field": "one", "name": "source", "kind": "any" }
+      ]
+    },
+    {
+      "name": "HOTELS",
+      "glyph": "🏨",
+      "role": "read",
+      "doc": "Find places to stay in a city for a range of nights",
+      "fields": [
+        { "field": "one", "name": "city", "required": true },
+        { "field": "one", "name": "checkin", "required": true, "kind": "date" },
+        { "field": "one", "name": "checkout", "required": true, "kind": "date" },
+        { "field": "one", "name": "guests", "kind": { "kind": "int_range", "min": 1, "max": 9 } },
+        { "field": "one", "name": "max_price", "kind": "money" },
+        { "field": "one", "name": "sort", "kind": { "kind": "enum", "values": ["price", "rating", "distance"] } },
+        { "field": "one", "name": "near" }
+      ]
+    },
+    {
+      "name": "STAY",
+      "glyph": "🛏️",
+      "role": "message",
+      "doc": "Result: one place to stay, price per night",
+      "fields": [
+        { "field": "one", "name": "name", "required": true },
+        { "field": "one", "name": "price", "required": true, "kind": "money" },
+        { "field": "one", "name": "stars", "kind": { "kind": "int_range", "min": 1, "max": 5 } },
+        { "field": "one", "name": "area" },
+        { "field": "one", "name": "source" }
+      ]
+    },
+    {
+      "name": "BOOK",
+      "glyph": "🧾",
+      "role": "write",
+      "doc": "Book an offer; never run from a rune, a person confirms it",
+      "fields": [
+        { "field": "one", "name": "offer", "required": true },
+        { "field": "list", "stem": "traveller", "min": 1 }
+      ]
+    }
+  ]
+}

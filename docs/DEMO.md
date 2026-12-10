@@ -36,7 +36,7 @@ prefills its own ~18 tokens.
 | grammar mask, per token | 1.7 ms | 1.6 ms |
 
 Page without the model: 27.7 MB raw, 6.8 MB gzipped, almost all of it the
-ONNX Runtime wasm (26.9 MB). The rune-grammar module is 121 KB (43 KB gzipped).
+ONNX Runtime wasm (26.9 MB). The rune-grammar module is 284 KB (96 KB gzipped); it was 121 KB before pack files, whose JSON parsing it now carries.
 With threads (`serve.mjs --isolated`, COOP/COEP) the 135M model's
 full-prompt prefill fell from 13.0 s to 4.0 s and decode rose to about 25 tokens/s.
 

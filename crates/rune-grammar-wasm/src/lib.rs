@@ -382,6 +382,33 @@ pub extern "C" fn cr_spec() -> usize {
     })
 }
 
+/// Add a domain pack (JSON, as `rune_grammar::load_pack` reads it) to the
+/// current grammar. Writes `{"ok":true,"pack":NAME}` or
+/// `{"ok":false,"error":MSG}` at [`cr_out_ptr`] and returns its length. On
+/// success the stream state resets; [`cr_set_grammar`] drops added packs.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_add_pack(ptr: *const u8, len: usize) -> usize {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let res =
+            rune_grammar::load_pack(&text).and_then(|p| s.grammar.with_packs(&[p]).map(|g| (p, g)));
+        let v = match res {
+            Ok((p, g)) => {
+                s.grammar = g;
+                s.state = StreamState::new();
+                serde_json::json!({ "ok": true, "pack": p.name })
+            }
+            Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+        };
+        s.out = v.to_string().into_bytes();
+        s.out.len()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

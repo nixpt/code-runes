@@ -8,7 +8,7 @@
 
 use std::io::{BufRead, Write};
 
-use rune_grammar::{economy, lint, over_budget, parse_stream, Budget, Grammar};
+use rune_grammar::{economy, lint, over_budget, parse_stream, Budget};
 use serde_json::{json, Value};
 
 use crate::caison_io::order_to_ops;
@@ -74,7 +74,7 @@ pub fn check_stream(text: &str) -> (String, bool) {
 /// [`check_stream`] with a budget: economy notes are added after the
 /// per-line results, and a stream over `budget.max_runes` fails.
 pub fn check_stream_budget(text: &str, budget: Budget) -> (String, bool) {
-    let g = Grammar::core_and_code();
+    let g = crate::packs::grammar();
     let mut out = String::new();
     let mut all_ok = true;
     let mut ops = Vec::new();
@@ -162,7 +162,7 @@ fn call_tool(cfg: &Config, params: &Value) -> Value {
             let (out, ok) = check_stream_budget(&arg("stream"), budget);
             text_result(out, !ok)
         }
-        "runes_spec" => text_result(Grammar::core_and_code().to_json().to_string(), false),
+        "runes_spec" => text_result(crate::packs::grammar().to_json().to_string(), false),
         "runes_from_order" => match order_text(&arg("caison")) {
             Ok((stream, notes)) if notes.is_empty() => text_result(stream, false),
             Ok((stream, notes)) => text_result(format!("{stream}\n\nnotes:\n{notes}"), false),

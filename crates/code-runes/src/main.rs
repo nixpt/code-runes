@@ -7,7 +7,7 @@ use code_runes::mcp::{check_stream_budget, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
 use rune_grammar::{
     chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
-    Envelope, Grammar,
+    Envelope,
 };
 
 const USAGE: &str = "code-runes: rune streams for coding agents
@@ -27,7 +27,11 @@ usage:
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
 explain and glyphs also accept the glyph form ([🔍️:target=x] for [SEARCH:target=x]).
-The config file is CAISON; without --config, ROOT/code-runes.caison is used if present.";
+The config file is CAISON; without --config, ROOT/code-runes.caison is used if present.
+
+--pack FILE (any command, repeatable) adds a domain pack to the grammar: a JSON file
+of intents and typed fields (see docs/PACKS.md). CODE_RUNES_PACKS=a.json:b.json does
+the same for every run, the hook and the MCP server included.";
 
 fn main() -> ExitCode {
     match real_main() {
@@ -76,6 +80,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut plain = false;
     let mut max_runes = None;
     let mut context = None;
+    let mut pack_files: Vec<PathBuf> = Vec::new();
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -96,14 +101,16 @@ fn real_main() -> Result<ExitCode, String> {
                 max_runes = Some(n);
             }
             "--context" => context = Some(args.next().ok_or("--context needs a value")?),
+            "--pack" => pack_files.push(PathBuf::from(args.next().ok_or("--pack needs a file")?)),
             _ => rest.push(a),
         }
     }
     let one = rest.into_iter().next();
+    // core + code + --pack files + $CODE_RUNES_PACKS, fixed for the process.
+    let grammar = code_runes::packs::init(&pack_files)?;
     // Human-facing commands read the glyph form too.
-    let runes = |arg: Option<String>| -> Result<String, String> {
-        Ok(from_glyphs(&Grammar::core_and_code(), &input(arg)?))
-    };
+    let runes =
+        |arg: Option<String>| -> Result<String, String> { Ok(from_glyphs(&grammar, &input(arg)?)) };
     match cmd.as_str() {
         "run" => {
             let cfg = config(root, cfg_file)?;
@@ -127,7 +134,7 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "spec" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             if json {
                 let v = g.to_json();
                 println!(
@@ -172,7 +179,7 @@ fn real_main() -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "glyphs" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let ops: Vec<_> = parse_stream(&g, &runes(one)?)
                 .into_iter()
                 .filter_map(|(_, r)| r.ok())
@@ -187,7 +194,7 @@ fn real_main() -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         "unglyph" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let text = runes(one)?;
             print!("{text}");
             if !text.is_empty() && !text.ends_with('\n') {
@@ -207,7 +214,7 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "explain" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let lines = explain_stream(&g, &runes(one)?);
             if json {
                 for l in &lines {
@@ -230,7 +237,7 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "envelope" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let text = match one.as_deref() {
                 None | Some("-") => input(None)?,
                 Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?,
@@ -274,7 +281,7 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "translate" => {
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let cmd = std::env::var("CODE_RUNES_TRANSLATOR")
                 .ok()
                 .filter(|c| !c.trim().is_empty())
@@ -318,7 +325,7 @@ fn real_main() -> Result<ExitCode, String> {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(12);
             let cmd = std::env::var("CODE_RUNES_TRANSLATOR").ok();
-            let g = Grammar::core_and_code();
+            let g = grammar;
             let timeout = std::time::Duration::from_secs(secs);
             let out = if plain {
                 code_runes::hook::reading(&g, &stdin, cmd.as_deref(), timeout)

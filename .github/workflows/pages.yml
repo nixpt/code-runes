@@ -53,7 +53,7 @@ jobs:
           mkdir _site
           cd site
           cp index.html style.css app.js engine.js runes.js tasks.js playground.js keyboard.html keyboard.js sw.js demo-prompts.txt tasks.jsonl ../_site/
-          cp -r pkg vendor ../_site/
+          cp -r pkg vendor packs ../_site/
           ls -lR ../_site
       - uses: actions/upload-pages-artifact@v5
         with:
