@@ -1,0 +1,6 @@
+{
+  "sshd": "active",
+  "nginx": "inactive",
+  "fail2ban": "failed",
+  "cron": "active"
+}

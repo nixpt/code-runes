@@ -1,0 +1,82 @@
+{
+  "name": "ops",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "DISKUSAGE",
+      "glyph": "💽",
+      "role": "read",
+      "doc": "Check disk usage for one mount, or for every mounted filesystem",
+      "fields": [
+        { "field": "one", "name": "mount", "kind": "any" },
+        { "field": "one", "name": "warn_at", "kind": { "kind": "int_range", "min": 1, "max": 99 } }
+      ]
+    },
+    {
+      "name": "LOADINFO",
+      "glyph": "📈",
+      "role": "read",
+      "doc": "Read load averages and uptime; window picks one average",
+      "fields": [
+        { "field": "one", "name": "window", "kind": { "kind": "enum", "values": ["one", "five", "fifteen"] } }
+      ]
+    },
+    {
+      "name": "SERVICESTATE",
+      "glyph": "⚙️",
+      "role": "read",
+      "doc": "Ask whether a systemd unit is active, inactive or failed",
+      "fields": [
+        { "field": "one", "name": "unit", "required": true, "kind": "any" }
+      ]
+    },
+    {
+      "name": "UNITLOGS",
+      "glyph": "📜",
+      "role": "read",
+      "doc": "Read recent journal lines for a unit, at or above one level",
+      "fields": [
+        { "field": "one", "name": "unit", "required": true, "kind": "any" },
+        { "field": "one", "name": "lines", "kind": { "kind": "int_range", "min": 1, "max": 200 } },
+        { "field": "one", "name": "level", "kind": { "kind": "enum", "values": ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"] } }
+      ]
+    },
+    {
+      "name": "OPENPORTS",
+      "glyph": "🔌",
+      "role": "read",
+      "doc": "List listening TCP sockets, optionally only one port",
+      "fields": [
+        { "field": "one", "name": "port", "kind": { "kind": "int_range", "min": 1, "max": 65535 } },
+        { "field": "one", "name": "limit", "kind": { "kind": "int_range", "min": 1, "max": 100 } }
+      ]
+    },
+    {
+      "name": "OPSFINDING",
+      "glyph": "🧭",
+      "role": "message",
+      "doc": "Result: one typed finding from a server check",
+      "fields": [
+        { "field": "one", "name": "check", "required": true, "kind": { "kind": "enum", "values": ["disk", "load", "service", "logs", "port"] } },
+        { "field": "one", "name": "target", "required": true, "kind": "any" },
+        { "field": "one", "name": "state", "required": true, "kind": { "kind": "enum", "values": ["ok", "warn", "crit", "unknown", "active", "inactive", "failed", "open"] } },
+        { "field": "one", "name": "percent", "kind": { "kind": "int_range", "min": 0, "max": 100 } },
+        { "field": "one", "name": "port", "kind": { "kind": "int_range", "min": 1, "max": 65535 } },
+        { "field": "one", "name": "level", "kind": { "kind": "enum", "values": ["emerg", "alert", "crit", "err", "warning", "notice", "info", "debug"] } },
+        { "field": "one", "name": "detail", "kind": "any" }
+      ]
+    },
+    {
+      "name": "OPSACTION",
+      "glyph": "🛠️",
+      "role": "shell",
+      "doc": "Name a service restart or disk cleanup; never run from a rune",
+      "fields": [
+        { "field": "one", "name": "action", "required": true, "kind": { "kind": "enum", "values": ["restart_service", "clear_disk"] } },
+        { "field": "one", "name": "target", "required": true, "kind": "any" },
+        { "field": "one", "name": "reason", "kind": "any" }
+      ]
+    }
+  ]
+}
