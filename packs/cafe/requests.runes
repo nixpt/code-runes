@@ -1,0 +1,9 @@
+# Requests fed to packs/cafe/tool.py by packs/check-tool.sh
+[CAFEMENU:category=tea:sort=price]
+[CAFEMENU:item=chicken momo]
+[CAFEMENU:veg=true:max_price=INR100:sort=price]
+[STOCKCHECK:ingredient=coffee beans]
+[STOCKCHECK:low_only=true]
+[SALESREPORT:date=2026-12-10:sort=quantity]
+[SALESREPORT:date=2026-12-09:category=tea:sort=revenue]
+[CAFEORDER:table=2:pickup=1815:item0=first flush darjeeling tea:item1=pork momo:qty0=1:qty1=2]

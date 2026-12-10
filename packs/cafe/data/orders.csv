@@ -1,0 +1,32 @@
+order_id,date,time,item,qty,channel
+ORD001,2026-12-10,0805,masala chai,10,dine-in
+ORD002,2026-12-10,0812,first flush darjeeling tea,6,dine-in
+ORD003,2026-12-10,0830,cappuccino,5,takeaway
+ORD004,2026-12-10,0900,veg momo,8,dine-in
+ORD005,2026-12-10,0935,masala chai,8,takeaway
+ORD006,2026-12-10,1000,milk coffee,6,dine-in
+ORD007,2026-12-10,1020,second flush darjeeling tea,4,dine-in
+ORD008,2026-12-10,1045,chicken momo,6,dine-in
+ORD009,2026-12-10,1100,vegetable pakora,7,takeaway
+ORD010,2026-12-10,1130,masala chai,6,dine-in
+ORD011,2026-12-10,1200,first flush darjeeling tea,4,dine-in
+ORD012,2026-12-10,1215,veg momo,5,dine-in
+ORD013,2026-12-10,1230,cappuccino,4,dine-in
+ORD014,2026-12-10,1300,pork momo,4,dine-in
+ORD015,2026-12-10,1330,ginger honey tea,5,takeaway
+ORD016,2026-12-10,1400,masala chai,4,dine-in
+ORD017,2026-12-10,1430,milk coffee,4,takeaway
+ORD018,2026-12-10,1500,butter toast,5,dine-in
+ORD019,2026-12-10,1515,first flush darjeeling tea,3,dine-in
+ORD020,2026-12-10,1530,second flush darjeeling tea,3,dine-in
+ORD021,2026-12-10,1600,chicken momo,4,takeaway
+ORD022,2026-12-10,1630,cappuccino,3,dine-in
+ORD023,2026-12-10,1700,vegetable pakora,3,dine-in
+ORD024,2026-12-10,1715,pork momo,2,dine-in
+ORD025,2026-12-10,1730,ginger honey tea,2,takeaway
+ORD026,2026-12-10,1745,black coffee,3,takeaway
+ORD027,2026-12-10,1800,first flush darjeeling tea,3,dine-in
+ORD101,2026-12-09,0900,masala chai,12,dine-in
+ORD102,2026-12-09,1000,first flush darjeeling tea,4,dine-in
+ORD103,2026-12-09,1100,cappuccino,3,takeaway
+ORD104,2026-12-09,1200,veg momo,5,dine-in

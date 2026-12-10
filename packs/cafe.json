@@ -1,0 +1,92 @@
+{
+  "name": "cafe",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "CAFEMENU",
+      "glyph": "🍵",
+      "role": "read",
+      "doc": "Look up menu items and prices, optionally filtered",
+      "fields": [
+        { "field": "one", "name": "category", "kind": { "kind": "enum", "values": ["tea", "coffee", "momo", "snack"] } },
+        { "field": "one", "name": "item", "kind": { "kind": "enum", "values_file": "cafe/data/menu.txt" } },
+        { "field": "one", "name": "veg", "kind": "bool" },
+        { "field": "one", "name": "max_price", "kind": "money" },
+        { "field": "one", "name": "sort", "kind": { "kind": "enum", "values": ["price", "name"] } }
+      ]
+    },
+    {
+      "name": "MENUITEM",
+      "glyph": "🫖",
+      "role": "message",
+      "doc": "Result: one menu item with its price in INR",
+      "fields": [
+        { "field": "one", "name": "item", "required": true, "kind": { "kind": "enum", "values_file": "cafe/data/menu.txt" } },
+        { "field": "one", "name": "category", "required": true, "kind": { "kind": "enum", "values": ["tea", "coffee", "momo", "snack"] } },
+        { "field": "one", "name": "price", "required": true, "kind": "money" },
+        { "field": "one", "name": "veg", "required": true, "kind": "bool" }
+      ]
+    },
+    {
+      "name": "STOCKCHECK",
+      "glyph": "📦",
+      "role": "read",
+      "doc": "Check stock of an ingredient, or only low and out items",
+      "fields": [
+        { "field": "one", "name": "ingredient", "kind": { "kind": "enum", "values": ["tea leaves", "coffee beans", "milk", "sugar", "flour", "chicken", "pork", "vegetables", "ginger", "cardamom", "butter", "eggs", "potatoes", "onions", "black pepper", "cooking oil"] } },
+        { "field": "one", "name": "low_only", "kind": "bool" }
+      ]
+    },
+    {
+      "name": "STOCKLEVEL",
+      "glyph": "🧮",
+      "role": "message",
+      "doc": "Result: stock on hand for one ingredient",
+      "fields": [
+        { "field": "one", "name": "ingredient", "required": true, "kind": { "kind": "enum", "values": ["tea leaves", "coffee beans", "milk", "sugar", "flour", "chicken", "pork", "vegetables", "ginger", "cardamom", "butter", "eggs", "potatoes", "onions", "black pepper", "cooking oil"] } },
+        { "field": "one", "name": "on_hand", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 99999 } },
+        { "field": "one", "name": "unit", "required": true, "kind": { "kind": "enum", "values": ["g", "ml", "pc"] } },
+        { "field": "one", "name": "status", "required": true, "kind": { "kind": "enum", "values": ["ok", "low", "out"] } },
+        { "field": "one", "name": "reorder_at", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 99999 } }
+      ]
+    },
+    {
+      "name": "SALESREPORT",
+      "glyph": "📈",
+      "role": "read",
+      "doc": "Sales for a date by item; sort by revenue or quantity for best sellers",
+      "fields": [
+        { "field": "one", "name": "date", "required": true, "kind": "date" },
+        { "field": "one", "name": "category", "kind": { "kind": "enum", "values": ["tea", "coffee", "momo", "snack"] } },
+        { "field": "one", "name": "sort", "kind": { "kind": "enum", "values": ["revenue", "quantity", "name"] } }
+      ]
+    },
+    {
+      "name": "SALESLINE",
+      "glyph": "💰",
+      "role": "message",
+      "doc": "Result: quantity sold and revenue for one item on a date",
+      "fields": [
+        { "field": "one", "name": "date", "required": true, "kind": "date" },
+        { "field": "one", "name": "item", "required": true, "kind": { "kind": "enum", "values_file": "cafe/data/menu.txt" } },
+        { "field": "one", "name": "qty", "required": true, "kind": { "kind": "int_range", "min": 1, "max": 9999 } },
+        { "field": "one", "name": "revenue", "required": true, "kind": "money" }
+      ]
+    },
+    {
+      "name": "CAFEORDER",
+      "glyph": "🔔",
+      "role": "write",
+      "doc": "Place a cafe order; never run from a rune, staff confirm it",
+      "fields": [
+        { "field": "one", "name": "customer", "kind": "any" },
+        { "field": "one", "name": "table", "kind": { "kind": "int_range", "min": 1, "max": 20 } },
+        { "field": "one", "name": "pickup", "kind": "time" },
+        { "field": "list", "stem": "item", "min": 1, "kind": { "kind": "enum", "values_file": "cafe/data/menu.txt" } },
+        { "field": "list", "stem": "qty", "kind": { "kind": "int_range", "min": 1, "max": 99 } },
+        { "field": "one", "name": "note", "kind": "any" }
+      ]
+    }
+  ]
+}
