@@ -49,7 +49,7 @@ pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
 pub use glyphs::{expand_typed, from_glyphs, to_glyphs, typed_glyph};
-pub use packfile::{load_pack, load_pack_value, PackError};
+pub use packfile::{load_pack, load_pack_value, pack_clashes, Clash, PackError};
 pub use spec::{
     Field, IntentSpec, Kind, Pack, Role, ValueClass, CODE, CODE_TOKEN_MAX, CORE, MAX_PARAMS,
 };

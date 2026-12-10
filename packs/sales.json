@@ -1,0 +1,358 @@
+{
+  "name": "sales",
+  "typed": true,
+  "values": {
+    "class": "text"
+  },
+  "intents": [
+    {
+      "name": "REVENUE",
+      "glyph": "💰",
+      "role": "read",
+      "doc": "Revenue for a period: gross, refunds and net, optionally one region or channel",
+      "fields": [
+        {
+          "field": "one",
+          "name": "start",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "end",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "region",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "NAM",
+              "EUR",
+              "APA",
+              "LAM"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "channel",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "WEB",
+              "APP",
+              "MKT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "TAKINGS",
+      "glyph": "🧮",
+      "role": "message",
+      "doc": "Result: period totals; net is gross minus refunds",
+      "fields": [
+        {
+          "field": "one",
+          "name": "start",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "end",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "region",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "NAM",
+              "EUR",
+              "APA",
+              "LAM"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "channel",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "WEB",
+              "APP",
+              "MKT"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "orders",
+          "required": true,
+          "kind": {
+            "kind": "int_range",
+            "min": 0,
+            "max": 100000
+          }
+        },
+        {
+          "field": "one",
+          "name": "gross",
+          "required": true,
+          "kind": "money"
+        },
+        {
+          "field": "one",
+          "name": "refunded",
+          "required": true,
+          "kind": "money"
+        },
+        {
+          "field": "one",
+          "name": "net",
+          "required": true,
+          "kind": "money"
+        }
+      ]
+    },
+    {
+      "name": "TOPSELL",
+      "glyph": "🏆",
+      "role": "read",
+      "doc": "Top products, regions or channels for a period, by net sales or by returns",
+      "fields": [
+        {
+          "field": "one",
+          "name": "start",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "end",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "by",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "product",
+              "region",
+              "channel"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "metric",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "sales",
+              "returns"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "limit",
+          "kind": {
+            "kind": "int_range",
+            "min": 1,
+            "max": 10
+          }
+        }
+      ]
+    },
+    {
+      "name": "RANKED",
+      "glyph": "🥇",
+      "role": "message",
+      "doc": "Result: one ranked row; item is a SKU, region or channel code; amount is USD",
+      "fields": [
+        {
+          "field": "one",
+          "name": "rank",
+          "required": true,
+          "kind": {
+            "kind": "int_range",
+            "min": 1,
+            "max": 10
+          }
+        },
+        {
+          "field": "one",
+          "name": "by",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "product",
+              "region",
+              "channel"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "metric",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "sales",
+              "returns"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "item",
+          "required": true,
+          "kind": {
+            "kind": "code",
+            "min": 3,
+            "max": 6
+          }
+        },
+        {
+          "field": "one",
+          "name": "units",
+          "required": true,
+          "kind": {
+            "kind": "int_range",
+            "min": 0,
+            "max": 100000
+          }
+        },
+        {
+          "field": "one",
+          "name": "amount",
+          "required": true,
+          "kind": "money"
+        }
+      ]
+    },
+    {
+      "name": "TREND",
+      "glyph": "📈",
+      "role": "read",
+      "doc": "Month-on-month net revenue for the last months of the data (default 6)",
+      "fields": [
+        {
+          "field": "one",
+          "name": "months",
+          "kind": {
+            "kind": "int_range",
+            "min": 2,
+            "max": 12
+          }
+        }
+      ]
+    },
+    {
+      "name": "MONTHLY",
+      "glyph": "🗓️",
+      "role": "message",
+      "doc": "Result: one month of net revenue; dir and delta give the change on the prior month",
+      "fields": [
+        {
+          "field": "one",
+          "name": "month",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "orders",
+          "required": true,
+          "kind": {
+            "kind": "int_range",
+            "min": 0,
+            "max": 100000
+          }
+        },
+        {
+          "field": "one",
+          "name": "revenue",
+          "required": true,
+          "kind": "money"
+        },
+        {
+          "field": "one",
+          "name": "dir",
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "up",
+              "down",
+              "flat"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "delta",
+          "kind": "money"
+        }
+      ]
+    },
+    {
+      "name": "SENDREPORT",
+      "glyph": "📧",
+      "role": "write",
+      "doc": "Email a sales report to a shop role; never run from a rune, a person sends it",
+      "fields": [
+        {
+          "field": "one",
+          "name": "report",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "revenue",
+              "top",
+              "trend"
+            ]
+          }
+        },
+        {
+          "field": "one",
+          "name": "start",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "end",
+          "required": true,
+          "kind": "date"
+        },
+        {
+          "field": "one",
+          "name": "to",
+          "required": true,
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "owner",
+              "ops",
+              "finance"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

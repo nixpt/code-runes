@@ -1,0 +1,12 @@
+{
+  "sshd": [
+    { "ts": "Dec 09 03:10:12", "level": "info", "msg": "Accepted publickey from client" },
+    { "ts": "Dec 09 03:10:40", "level": "notice", "msg": "Received disconnect from client" },
+    { "ts": "Dec 09 03:11:40", "level": "warning", "msg": "Failed password for unknown user" },
+    { "ts": "Dec 09 03:11:58", "level": "info", "msg": "Connection closed by client" },
+    { "ts": "Dec 09 03:12:01", "level": "err", "msg": "maximum authentication attempts exceeded" }
+  ],
+  "nginx": [
+    { "ts": "Dec 09 03:00:00", "level": "notice", "msg": "signal process started" }
+  ]
+}

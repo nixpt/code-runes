@@ -115,7 +115,9 @@ fare, a ticket. Don't make one for a single question; a core rune
 - A rune holds at most **12 single fields**.
 - **Typos fail:** misspelled keys (`"requried"`) are rejected, not
   silently ignored.
-- **Glyphs** must be unique across every loaded pack.
+- **Glyphs** must be unique across every loaded pack. Obvious pictures
+  clash (📈, 💰, 📜 were each taken twice in the first seven packs); run
+  `code-runes packs check packs/*.json` to see every clash with free glyphs.
 - `docs/PACKS.md` in the code-runes repo is the full reference.
 
 ## A tool that answers the pack

@@ -1,0 +1,9 @@
+order,state,carrier,ships,cutoff,lines,picked,value
+SO1041,open,,2026-12-09,,5,0,USD2216.58
+SO1042,picking,drayfox,2026-12-08,1600,3,1,USD8025.81
+SO1043,picking,boxkite,2026-12-08,1400,8,3,USD1411.88
+SO1044,packed,boxkite,2026-12-08,1400,7,7,USD6096.63
+SO1045,staged,drayfox,2026-12-08,1600,4,4,USD1983.96
+SO1046,staged,palletgo,2026-12-08,1100,8,8,USD3694.63
+SO1047,shipped,drayfox,2026-12-07,1600,6,6,USD1613.91
+SO1048,cancelled,,2026-12-09,,7,0,USD4881.22

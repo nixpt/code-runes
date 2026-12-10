@@ -1,0 +1,13 @@
+# Requests
+[REVENUE:start=2026-11-01:end=2026-11-30]
+[REVENUE:start=2026-06-01:end=2026-08-31:region=EUR:channel=APP]
+[TOPSELL:start=2026-01-01:end=2026-11-30:by=product:metric=sales:limit=5]
+[TOPSELL:start=2026-01-01:end=2026-11-30:by=channel:metric=returns:limit=3]
+[TREND:months=6]
+# Results (figures from the sample data)
+[TAKINGS:start=2026-11-01:end=2026-11-30:orders=363:gross=USD9136:refunded=USD678:net=USD8458]
+[RANKED:rank=1:by=product:metric=sales:item=DL100:units=493:amount=USD14592]
+[RANKED:rank=1:by=channel:metric=returns:item=WEB:units=113:amount=USD1948]
+[MONTHLY:month=2026-11-01:orders=363:revenue=USD8458:dir=up:delta=USD1431.50]
+# A report is emailed by a person, never run from a rune
+[SENDREPORT:report=revenue:start=2026-11-01:end=2026-11-30:to=owner]

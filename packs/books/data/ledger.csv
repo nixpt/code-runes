@@ -1,0 +1,47 @@
+date,account,type,category,amount,currency,ref
+2026-09-01,checking,income,sales,3800.00,USD,INV2601
+2026-09-02,checking,expense,rent,1500.00,USD,September rent
+2026-09-04,checking,expense,utilities,182.40,USD,Power and water
+2026-09-07,checking,expense,supplies,246.75,USD,Stationery and toner
+2026-09-10,checking,income,services,1250.00,USD,INV2602
+2026-09-14,checking,expense,wages,2200.00,USD,Payroll
+2026-09-16,petty cash,income,sales,180.00,USD,Cash sales
+2026-09-17,petty cash,expense,supplies,42.30,USD,Postage
+2026-09-21,checking,expense,software,89.00,USD,Bookkeeping app
+2026-09-23,checking,expense,marketing,320.00,USD,Local ads
+2026-09-25,savings,income,services,900.00,USD,INV2603
+2026-09-28,checking,income,sales,2950.50,USD,INV2604
+2026-09-30,checking,expense,insurance,140.00,USD,Liability cover
+2026-10-01,checking,expense,rent,1500.00,USD,October rent
+2026-10-02,checking,income,sales,4100.00,USD,INV2605
+2026-10-05,checking,expense,utilities,176.90,USD,Power and water
+2026-10-08,checking,expense,travel,412.60,USD,Client visit
+2026-10-12,checking,income,services,1450.00,USD,INV2606
+2026-10-14,checking,expense,wages,2250.00,USD,Payroll
+2026-10-16,petty cash,income,sales,210.00,USD,Cash sales
+2026-10-19,petty cash,expense,supplies,38.80,USD,Postage
+2026-10-21,checking,expense,software,89.00,USD,Bookkeeping app
+2026-10-23,checking,expense,fees,65.00,USD,Bank charges
+2026-10-26,savings,income,services,750.00,USD,INV2607
+2026-10-28,checking,income,sales,3300.00,USD,INV2608
+2026-10-30,checking,expense,insurance,140.00,USD,Liability cover
+2026-11-02,checking,expense,rent,1500.00,USD,November rent
+2026-11-03,checking,income,sales,4450.00,USD,INV2609
+2026-11-05,checking,expense,utilities,190.25,USD,Power and water
+2026-11-09,checking,expense,marketing,480.00,USD,Trade fair
+2026-11-12,checking,income,services,1600.00,USD,INV2610
+2026-11-14,checking,expense,wages,2250.00,USD,Payroll
+2026-11-16,petty cash,income,sales,165.00,USD,Cash sales
+2026-11-18,petty cash,expense,supplies,51.45,USD,Postage
+2026-11-20,checking,expense,software,89.00,USD,Bookkeeping app
+2026-11-23,checking,expense,travel,268.40,USD,Supplier visit
+2026-11-25,savings,income,services,1000.00,USD,INV2611
+2026-11-27,checking,income,sales,3150.00,USD,INV2612
+2026-11-30,checking,expense,insurance,140.00,USD,Liability cover
+2026-11-30,checking,expense,fees,65.00,USD,Bank charges
+2026-12-01,checking,expense,rent,1500.00,USD,December rent
+2026-12-02,checking,income,sales,2890.00,USD,INV2613
+2026-12-04,checking,expense,utilities,184.10,USD,Power and water
+2026-12-07,petty cash,income,sales,120.00,USD,Cash sales
+2026-12-08,petty cash,expense,supplies,29.90,USD,Postage
+2026-12-09,checking,expense,wages,1150.00,USD,Payroll part one

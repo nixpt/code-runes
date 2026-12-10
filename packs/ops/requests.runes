@@ -1,0 +1,19 @@
+# Disk: one mount at a lower warning threshold, then every filesystem.
+[DISKUSAGE:mount=/var:warn_at=80]
+[DISKUSAGE]
+# Load: all three windows, then just the five-minute one.
+[LOADINFO]
+[LOADINFO:window=five]
+# Services: healthy, inactive, failed and missing.
+[SERVICESTATE:unit=sshd]
+[SERVICESTATE:unit=nginx]
+[SERVICESTATE:unit=fail2ban]
+[SERVICESTATE:unit=does-not-exist]
+# Logs: filtered to warning and above, then the last two lines.
+[UNITLOGS:unit=sshd:lines=5:level=warning]
+[UNITLOGS:unit=sshd:lines=2]
+# Listening TCP sockets, all then one port.
+[OPENPORTS]
+[OPENPORTS:port=22]
+# A shell rune is named only; the tool must not run it.
+[OPSACTION:action=restart_service:target=nginx:reason=not responding]

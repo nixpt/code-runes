@@ -1,0 +1,20 @@
+# Requests: read-only lookups.
+[DISKUSAGE:mount=/var:warn_at=80]
+[DISKUSAGE]
+[LOADINFO:window=five]
+[LOADINFO]
+[SERVICESTATE:unit=sshd]
+[UNITLOGS:unit=sshd:lines=5:level=warning]
+[OPENPORTS:port=22:limit=10]
+[OPENPORTS]
+
+# Results: one typed finding per answer.
+[OPSFINDING:check=disk:target=/var:state=crit:percent=95:detail=2.5G free of 50.0G]
+[OPSFINDING:check=load:target=one:state=ok:detail=0.42]
+[OPSFINDING:check=service:target=sshd:state=active]
+[OPSFINDING:check=logs:target=sshd:state=crit:level=err:detail=maximum authentication attempts exceeded]
+[OPSFINDING:check=port:target=0.0.0.0:state=open:port=22:detail=tcp listener on port 22]
+
+# Shell: named, never run from a rune.
+[OPSACTION:action=restart_service:target=nginx:reason=not responding]
+[OPSACTION:action=clear_disk:target=/var:reason=95 percent used]

@@ -1,0 +1,8 @@
+shipment,carrier,state,due,arrives,pallets,door
+IN0301,boxkite,received,2026-12-08,0645,18,D2
+IN0302,drayfox,unloading,2026-12-08,0730,12,D1
+IN0303,palletgo,docked,2026-12-08,0810,26,D4
+IN0304,wrenhaul,in_transit,2026-12-08,0930,14,D3
+IN0305,boxkite,in_transit,2026-12-08,1330,9,
+IN0306,drayfox,in_transit,2026-12-09,0700,22,
+IN0307,palletgo,received,2026-12-07,0630,16,D2

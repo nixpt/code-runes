@@ -1,0 +1,4 @@
+# Accounts in the sample ledger. Synthetic: no real business.
+checking
+savings
+petty cash

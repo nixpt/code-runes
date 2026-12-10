@@ -397,36 +397,71 @@ fn build_kind(at: &str, key: &str, values: ValueClass, k: KindFile) -> Result<Ki
 /// Intent names unique and prefix-free (the FSM ends a name at the first
 /// exact match), glyphs unique, pack names unique, across `packs`.
 pub(crate) fn check_names(packs: &[&Pack]) -> Result<(), PackError> {
+    match pack_clashes(packs).into_iter().next() {
+        Some(c) => Err(PackError(c.to_string())),
+        None => Ok(()),
+    }
+}
+
+/// One reason a set of packs can't be loaded together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Clash {
+    /// Two packs share a name.
+    PackName(&'static str),
+    /// One intent name in two packs: `(name, pack, other pack)`.
+    Name(&'static str, &'static str, &'static str),
+    /// One name is a prefix of another: `(shorter, its pack, longer, its pack)`.
+    Prefix(&'static str, &'static str, &'static str, &'static str),
+    /// One glyph (`U+FE0F` ignored) on two intents: `(glyph, first, second)`.
+    Glyph(&'static str, &'static str, &'static str),
+}
+
+impl std::fmt::Display for Clash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Clash::PackName(n) => write!(f, "two packs are named {n:?}"),
+            Clash::Name(n, a, b) => write!(f, "intent {n} is in both {a} and {b}"),
+            Clash::Prefix(a, pa, b, pb) => write!(
+                f,
+                "intent names {a} ({pa}) and {b} ({pb}): one is a prefix of the other, which the grammar can't tell apart"
+            ),
+            Clash::Glyph(g, a, b) => write!(f, "glyph {g} is used by both {a} and {b}"),
+        }
+    }
+}
+
+/// Every clash among `packs`, in load order: what stops them loading
+/// together. Empty means [`crate::Grammar::with_packs`] accepts them.
+pub fn pack_clashes(packs: &[&Pack]) -> Vec<Clash> {
+    let mut out = Vec::new();
     let mut pack_names = HashSet::new();
     for p in packs {
         if !pack_names.insert(p.name) {
-            return err(format!("two packs are named {:?}", p.name));
+            out.push(Clash::PackName(p.name));
         }
     }
-    let all: Vec<(&str, &IntentSpec)> = packs
+    let all: Vec<(&'static str, &'static IntentSpec)> = packs
         .iter()
         .flat_map(|p| p.intents.iter().map(move |i| (p.name, i)))
         .collect();
-    let mut glyphs: Vec<(&str, &str)> = Vec::new();
+    let mut glyphs: Vec<(&'static str, &'static str)> = Vec::new();
     for (i, (pa, a)) in all.iter().enumerate() {
         for (pb, b) in &all[i + 1..] {
             if a.name == b.name {
-                return err(format!("intent {} is in both {pa} and {pb}", a.name));
-            }
-            if b.name.starts_with(a.name) || a.name.starts_with(b.name) {
-                return err(format!(
-                    "intent names {} ({pa}) and {} ({pb}): one is a prefix of the other, which the grammar can't tell apart",
-                    a.name, b.name
-                ));
+                out.push(Clash::Name(a.name, pa, pb));
+            } else if b.name.starts_with(a.name) {
+                out.push(Clash::Prefix(a.name, pa, b.name, pb));
+            } else if a.name.starts_with(b.name) {
+                out.push(Clash::Prefix(b.name, pb, a.name, pa));
             }
         }
         if let Some(g) = a.glyph {
             let bare = g.trim_end_matches('\u{FE0F}');
             if let Some((other, _)) = glyphs.iter().find(|(_, x)| *x == bare) {
-                return err(format!("glyph {g} is used by both {other} and {}", a.name));
+                out.push(Clash::Glyph(g, other, a.name));
             }
             glyphs.push((a.name, bare));
         }
     }
-    Ok(())
+    out
 }

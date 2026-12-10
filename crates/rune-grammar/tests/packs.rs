@@ -1,6 +1,8 @@
 //! Packs from files and the typed kinds they bring (date, time, money, code).
 
-use rune_grammar::{load_pack, load_pack_value, parse_line, Fsm, Grammar, Kind};
+use rune_grammar::{
+    load_pack, load_pack_value, pack_clashes, parse_line, Clash, Fsm, Grammar, Kind,
+};
 
 const TRAVEL: &str = r#"{
   "name": "travel",
@@ -246,4 +248,37 @@ fn joining_checks_names_across_packs() {
     let named_core =
         load_pack(r#"{"name": "core", "intents": [{"name": "LOOK", "doc": "x"}]}"#).unwrap();
     assert!(Grammar::core().with_packs(&[named_core]).is_err());
+}
+
+/// `pack_clashes` lists every clash, not only the first one the loader stops at.
+#[test]
+fn pack_clashes_lists_every_clash() {
+    let a = load_pack(
+        r#"{"name": "a", "intents": [
+          {"name": "TOTAL", "glyph": "🧮", "doc": "x"},
+          {"name": "LOGS", "glyph": "📜", "doc": "x"}]}"#,
+    )
+    .unwrap();
+    let b = load_pack(
+        r#"{"name": "b", "intents": [
+          {"name": "STOCK", "glyph": "🧮️", "doc": "x"},
+          {"name": "LOGS", "doc": "x"},
+          {"name": "TOTALS", "doc": "x"}]}"#,
+    )
+    .unwrap();
+    let mut packs = Grammar::core().packs().to_vec();
+    packs.extend([a, b]);
+    let c = pack_clashes(&packs);
+    assert!(c.contains(&Clash::Glyph("🧮️", "TOTAL", "STOCK")), "{c:?}");
+    assert!(c.contains(&Clash::Name("LOGS", "a", "b")), "{c:?}");
+    assert!(
+        c.contains(&Clash::Prefix("TOTAL", "a", "TOTALS", "b")),
+        "{c:?}"
+    );
+    assert_eq!(c.len(), 3, "{c:?}");
+    // The loader refuses the same set with the first of them.
+    let e = Grammar::core().with_packs(&[a, b]).unwrap_err().to_string();
+    assert_eq!(e, c[0].to_string());
+    // Each pack alone is fine.
+    assert!(pack_clashes(&[a]).is_empty() && pack_clashes(&[b]).is_empty());
 }

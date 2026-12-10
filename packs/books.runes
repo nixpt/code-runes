@@ -1,0 +1,23 @@
+# Requests
+[LEDGER:view=balances:as_of=2026-11-30]
+[LEDGER:view=balances:account=savings]
+[LEDGER:view=categories:month=2026-11-01]
+[LEDGER:view=categories:category=supplies:month=2026-09-01]
+[LEDGER:view=budget:category=marketing:month=2026-11-01]
+[UNPAID:as_of=2026-12-10:overdue_only=true]
+[UNPAID:customer=Sample Clinic]
+[FXCONVERT:amount=USD250:to=EUR:on=2026-11-30]
+[FXCONVERT:amount=GBP640:to=USD]
+# Results
+[TALLY:view=balances:account=checking:as_of=2026-11-30:amount=USD11756.20]
+[TALLY:view=balances:account=savings:amount=USD2650]
+[TALLY:view=categories:category=supplies:month=2026-09-01:amount=USD289.05]
+[TALLY:view=budget:category=marketing:month=2026-11-01:amount=USD480:budget=USD400:over=USD80]
+[TALLY:view=budget:category=utilities:month=2026-11-01:amount=USD190.25:budget=USD200:left=USD9.75]
+[RECEIVABLE:invoice=INV2616:customer=Placeholder Press:issued=2026-10-05:due=2026-11-04:amount=GBP640:days_late=36]
+[RECEIVABLE:invoice=INV2614:customer=Sample Clinic:issued=2026-11-24:due=2026-12-24:amount=USD1875]
+[EXCHANGE:from=USD250:to=EUR237:on=2026-11-30:source=sample table]
+# A posting is named, never run: a person carries it out.
+[POSTING:kind=payment:account=checking:invoice=INV2614:amount=USD1875:on=2026-12-11]
+[POSTING:kind=expense:account=petty cash:category=supplies:amount=USD18.50:on=2026-12-11:memo=Postage]
+[POSTING:kind=invoice:customer=Demo Hardware:amount=USD2420:due=2027-01-15]

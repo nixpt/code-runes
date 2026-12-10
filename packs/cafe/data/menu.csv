@@ -1,0 +1,13 @@
+item,category,price,veg
+first flush darjeeling tea,tea,180,true
+second flush darjeeling tea,tea,220,true
+masala chai,tea,60,true
+ginger honey tea,tea,90,true
+black coffee,coffee,80,true
+milk coffee,coffee,100,true
+cappuccino,coffee,150,true
+veg momo,momo,120,true
+chicken momo,momo,160,false
+pork momo,momo,170,false
+vegetable pakora,snack,90,true
+butter toast,snack,70,true

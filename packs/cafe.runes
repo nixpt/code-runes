@@ -1,0 +1,16 @@
+# Requests
+[CAFEMENU:category=tea:sort=price]
+[CAFEMENU:item=masala chai]
+[STOCKCHECK:ingredient=tea leaves]
+[STOCKCHECK:low_only=true]
+[SALESREPORT:date=2026-12-10:sort=revenue]
+[SALESREPORT:date=2026-12-10:category=momo:sort=quantity]
+# Results
+[MENUITEM:item=masala chai:category=tea:price=INR60:veg=true]
+[MENUITEM:item=chicken momo:category=momo:price=INR160:veg=false]
+[STOCKLEVEL:ingredient=tea leaves:on_hand=2400:unit=g:status=ok:reorder_at=1000]
+[STOCKLEVEL:ingredient=chicken:on_hand=0:unit=g:status=out:reorder_at=1000]
+[SALESLINE:date=2026-12-10:item=first flush darjeeling tea:qty=16:revenue=INR2880]
+[SALESLINE:date=2026-12-10:item=masala chai:qty=28:revenue=INR1680]
+# A cafe order is named, never run: staff confirm it.
+[CAFEORDER:table=3:pickup=1730:item0=masala chai:item1=veg momo:qty0=2:qty1=1:note=less spicy]

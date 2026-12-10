@@ -1,0 +1,13 @@
+# Menu items in INR; one per line, matching menu.csv
+first flush darjeeling tea
+second flush darjeeling tea
+masala chai
+ginger honey tea
+black coffee
+milk coffee
+cappuccino
+veg momo
+chicken momo
+pork momo
+vegetable pakora
+butter toast

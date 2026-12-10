@@ -1,0 +1,17 @@
+ingredient,on_hand,unit,reorder_at
+tea leaves,2400,g,1000
+coffee beans,450,g,500
+milk,6000,ml,2000
+sugar,8000,g,2000
+flour,900,g,1500
+chicken,0,g,1000
+pork,3200,g,1000
+vegetables,1500,g,1000
+ginger,300,g,500
+cardamom,120,g,200
+butter,800,g,500
+eggs,60,pc,30
+potatoes,5000,g,1000
+onions,4000,g,1000
+black pepper,250,g,200
+cooking oil,3000,ml,1000
