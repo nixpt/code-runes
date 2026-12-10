@@ -107,6 +107,77 @@ pub fn from_glyphs(g: &Grammar, text: &str) -> String {
     out
 }
 
+/// The glyph a typed stand-in names, for people who cannot type or see
+/// emoji: a shortcode `:name:` (an intent name in any case, so `:verify:`
+/// is ✅️) or a codepoint written `0x1F44D`, `0x0001F44D` or `U+1F44D`.
+/// A codepoint may name any character that is not a control character;
+/// a shortcode only names an intent that has a glyph.
+///
+/// ```
+/// use rune_grammar::{typed_glyph, Grammar};
+///
+/// let g = Grammar::core_and_code();
+/// assert_eq!(typed_glyph(&g, ":search:").as_deref(), Some("\u{1F50D}\u{FE0F}"));
+/// assert_eq!(typed_glyph(&g, "0x0001F44D").as_deref(), Some("\u{1F44D}"));
+/// assert_eq!(typed_glyph(&g, "U+1F44D").as_deref(), Some("\u{1F44D}"));
+/// assert_eq!(typed_glyph(&g, "hello"), None);
+/// ```
+pub fn typed_glyph(g: &Grammar, token: &str) -> Option<String> {
+    if let Some(name) = token
+        .strip_prefix(':')
+        .and_then(|t| t.strip_suffix(':'))
+        .filter(|n| !n.is_empty())
+    {
+        let (_, spec) = g.intent(&name.to_ascii_uppercase())?;
+        return spec.glyph.map(str::to_string);
+    }
+    let hex = token
+        .strip_prefix("0x")
+        .or_else(|| token.strip_prefix("0X"))
+        .or_else(|| token.strip_prefix("U+"))
+        .or_else(|| token.strip_prefix("u+"))?;
+    if hex.is_empty() || hex.len() > 8 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let c = char::from_u32(u32::from_str_radix(hex, 16).ok()?)?;
+    (!c.is_control()).then(|| c.to_string())
+}
+
+/// Replace every whitespace-separated token that [`typed_glyph`] knows
+/// with its glyph. Other text, whitespace and line endings are kept, and a
+/// token inside a rune (between `[` and `]`) is never a whole token, so
+/// rune values are left alone.
+///
+/// ```
+/// use rune_grammar::{expand_typed, Grammar};
+///
+/// let g = Grammar::core_and_code();
+/// assert_eq!(expand_typed(&g, "U+1F44D"), "\u{1F44D}");
+/// assert_eq!(expand_typed(&g, ":verify: then :execute:\n"), "\u{2705}\u{FE0F} then \u{26A1}\u{FE0F}\n");
+/// assert_eq!(expand_typed(&g, "[GREP:pattern=0x1F44D]"), "[GREP:pattern=0x1F44D]");
+/// ```
+pub fn expand_typed(g: &Grammar, text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut token = String::new();
+    let flush = |token: &mut String, out: &mut String| {
+        match typed_glyph(g, token) {
+            Some(glyph) => out.push_str(&glyph),
+            None => out.push_str(token),
+        }
+        token.clear();
+    };
+    for c in text.chars() {
+        if c.is_whitespace() {
+            flush(&mut token, &mut out);
+            out.push(c);
+        } else {
+            token.push(c);
+        }
+    }
+    flush(&mut token, &mut out);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +205,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn typed_stand_ins() {
+        let g = Grammar::core_and_code();
+        for (_, spec) in g.intents() {
+            let code = format!(":{}:", spec.name.to_ascii_lowercase());
+            assert_eq!(typed_glyph(&g, &code).as_deref(), spec.glyph, "{code}");
+        }
+        assert_eq!(typed_glyph(&g, ":DEF:"), typed_glyph(&g, ":def:"));
+        assert_eq!(typed_glyph(&g, ":nope:"), None);
+        assert_eq!(typed_glyph(&g, "::"), None);
+        assert_eq!(typed_glyph(&g, "0x"), None);
+        assert_eq!(typed_glyph(&g, "0x7"), None); // a control character
+        assert_eq!(typed_glyph(&g, "0xD800"), None); // a surrogate is not a char
+        assert_eq!(typed_glyph(&g, "0x110000"), None);
+        assert_eq!(typed_glyph(&g, "0x1F44DZ"), None);
+        assert_eq!(typed_glyph(&g, "0x0001F44D0"), None); // 9 digits
+                                                          // Expansion keeps everything that is not a whole stand-in.
+        assert_eq!(
+            expand_typed(&g, "  0x1F44D\t:ask:  "),
+            "  \u{1F44D}\t\u{2753}  "
+        );
+        assert_eq!(expand_typed(&g, "see 0x1F44Dx"), "see 0x1F44Dx");
+        // A typed glyph rune reads back as ASCII.
+        assert_eq!(
+            from_glyphs(&g, &expand_typed(&g, ":search:")),
+            "\u{1F50D}\u{FE0F}"
+        );
     }
 
     #[test]

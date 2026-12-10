@@ -169,7 +169,18 @@ pub fn check(g: &Grammar, stream: &str) -> Result<(), String> {
 /// The fallback: an `ASK` rune carrying the request, made safe for a core
 /// text value (no `:`, `[`, `]` or control characters; at most 200 chars).
 pub fn fallback(request: &str) -> String {
-    let mut q: String = request
+    let q = core_text(request);
+    if q.is_empty() {
+        return "[ASK:question=what is being asked?]".into();
+    }
+    format!("[ASK:question={q}]")
+}
+
+/// `s` made safe for a core text value: `:`, `[`, `]` and control
+/// characters become spaces, runs of whitespace one space, at most 200
+/// characters. May be empty.
+pub fn core_text(s: &str) -> String {
+    let mut q: String = s
         .chars()
         .map(|c| match c {
             ':' | '[' | ']' => ' ',
@@ -183,10 +194,7 @@ pub fn fallback(request: &str) -> String {
     if q.chars().count() > 200 {
         q = q.chars().take(200).collect();
     }
-    if q.is_empty() {
-        q = "what is being asked?".into();
-    }
-    format!("[ASK:question={q}]")
+    q
 }
 
 impl Translator {
