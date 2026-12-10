@@ -129,6 +129,37 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".key[data-intent]").length > 0);
   expect((await copyText()).split("\n").length === 2, "stream kept across reload", await copyText());
 
+  // Agreements: the same 💰 is a different rune under each, nothing under none.
+  const glyphOfKey = (name) => page.$eval(`.key[data-intent="${name}"] .g`, (g) => g.textContent).catch(() => null);
+  const pick = async (name) => {
+    await page.select("#ag-select", name);
+    await page.waitForFunction((n) => document.querySelector("#ag-status").textContent.includes(n ? `agreement ${n}` : "No agreement"), {}, name);
+  };
+  const opts = await page.$$eval("#ag-select option", (os) => os.map((o) => o.value));
+  expect(opts.includes("darjeeling-cafe") && opts.includes("sales-desk"), "shipped agreements are offered", opts);
+  await pick("darjeeling-cafe");
+  expect((await glyphOfKey("SALESLINE")) === "💰" && (await glyphOfKey("STOCKCHECK")) === "🌱",
+    "darjeeling-cafe: 💰 is SALESLINE, 🌱 is STOCKCHECK", [await glyphOfKey("SALESLINE"), await glyphOfKey("STOCKCHECK")]);
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.waitForFunction(() => document.querySelector('.key[data-intent="SALESLINE"]'));
+  expect((await page.$eval("#ag-select", (s) => s.value)) === "darjeeling-cafe" && (await glyphOfKey("SALESLINE")) === "💰",
+    "the agreement survives a reload", await page.$eval("#ag-select", (s) => s.value));
+  await pick("sales-desk");
+  expect((await glyphOfKey("REVENUE")) === "💰" && (await glyphOfKey("SALESLINE")) === null,
+    "sales-desk: 💰 is REVENUE and the cafe's runes are gone", [await glyphOfKey("REVENUE"), await glyphOfKey("SALESLINE")]);
+  // Glyph-form output reads under the agreement.
+  await press("#clear");
+  await press('.key[data-intent="REVENUE"]');
+  await page.type("#f-start", "2026-11-01");
+  await page.type("#f-end", "2026-11-30");
+  await press("#ed-add");
+  await press('[data-fmt="glyphs"]');
+  expect((await copyText()) === "[💰:start=2026-11-01:end=2026-11-30]", "glyph form uses the agreement's 💰", await copyText());
+  await press('[data-fmt="runes"]');
+  await pick("");
+  expect((await glyphOfKey("REVENUE")) === null && (await page.$$eval(".key", (ks) => ks.length)) === 24,
+    "no agreement: back to the 24 standard keys", await page.$$eval(".key", (ks) => ks.length));
+
   // Phone width: no sideways scroll.
   for (const width of [360, 400, 720]) {
     await page.setViewport({ width, height: 800 });

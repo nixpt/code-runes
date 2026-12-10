@@ -6,6 +6,7 @@ import { Runes } from "./runes.js";
 {
   const STORE = "rune-keyboard-v1";
   const PACKS = "rune-keyboard-packs-v1";
+  const AGREEMENT = "rune-keyboard-agreement-v1";
   const GROUP_TITLES = { core: "Core intents", code: "Code pack" };
   const GRAMMAR_CORE_AND_CODE = 2;
   const GESTURES = [
@@ -376,15 +377,103 @@ import { Runes } from "./runes.js";
     }
   });
   $("pk-reset").addEventListener("click", () => {
-    packTexts = [];
-    try { localStorage.removeItem(PACKS); } catch { /* ignore */ }
-    runes.setGrammar(GRAMMAR_CORE_AND_CODE);
-    spec = runes.spec();
-    indexSpec();
+    standardGlyphs();
     draft = null; editing = -1;
     commit(tape.filter((r) => r.gesture || byName.has(r.intent)));
-    afterPacks("Packs removed.");
+    afterPacks("Packs and agreement removed: the standard glyphs.");
+    agreementStatus("");
   });
+
+  // ---------------------------------------------------------------- agreements
+
+  let agreement = null; // { name, doc } of the agreement in force
+  const sentence = (t) => { const x = String(t || "").trim(); return !x || /[.!?]$/.test(x) ? x : x + "."; };
+  function agreementStatus(msg) {
+    $("ag-status").textContent = msg || (agreement
+      ? `Under agreement ${agreement.name}: ${sentence(agreement.doc)} Glyphs mean what this agreement says; someone without it reads them as plain emoji.`
+      : "No agreement: the standard glyphs.");
+    $("ag-select").value = agreement && [...$("ag-select").options].some((o) => o.value === agreement.name) ? agreement.name : "";
+  }
+  // Resolve pack paths (relative to `base`) to pack objects, so the engine gets the agreement inline.
+  async function inlineAgreement(a, base) {
+    const packs = [];
+    for (const p of a.packs || []) {
+      if (typeof p !== "string") { packs.push(p); continue; }
+      const r = await fetch(new URL(p, base));
+      if (!r.ok) throw new Error(`${p}: HTTP ${r.status}`);
+      packs.push(await r.json());
+    }
+    return { ...a, packs };
+  }
+  // Put an inline agreement in force; returns an error message or "".
+  function applyAgreement(text) {
+    if (!runes) return "The grammar engine isn't loaded, so agreements can't be used here.";
+    const r = runes.loadAgreement(text);
+    if (!r.ok) return r.error;
+    const a = JSON.parse(text);
+    agreement = { name: r.name, doc: a.doc || "" };
+    packTexts = [];
+    spec = runes.spec();
+    indexSpec();
+    try {
+      localStorage.setItem(AGREEMENT, text);
+      localStorage.removeItem(PACKS);
+    } catch { /* private mode */ }
+    return "";
+  }
+  function afterAgreement(err) {
+    draft = null; editing = -1;
+    commit(tape.filter((r) => r.gesture || byName.has(r.intent)));
+    afterPacks("");
+    agreementStatus(err);
+  }
+  function standardGlyphs() {
+    agreement = null;
+    packTexts = [];
+    try { localStorage.removeItem(AGREEMENT); localStorage.removeItem(PACKS); } catch { /* ignore */ }
+    if (runes) runes.setGrammar(GRAMMAR_CORE_AND_CODE);
+    spec = runes ? runes.spec() : spec;
+    indexSpec();
+  }
+  async function loadAgreementFrom(a, base, label) {
+    let err;
+    try { err = applyAgreement(JSON.stringify(await inlineAgreement(a, base))); }
+    catch (e) { err = e.message; }
+    afterAgreement(err ? `${label}: ${err}` : "");
+  }
+  $("ag-select").addEventListener("change", async () => {
+    const name = $("ag-select").value;
+    if (!name) { standardGlyphs(); afterAgreement(""); return; }
+    const url = new URL(`agreements/${name}.json`, location.href);
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      await loadAgreementFrom(await r.json(), url, `${name}.json`);
+    } catch (e) { agreementStatus(`Couldn't fetch ${name}: ${e.message}`); }
+  });
+  $("agfile").addEventListener("change", async () => {
+    const f = $("agfile").files[0];
+    if (!f) return;
+    $("agfile").value = "";
+    let a;
+    try { a = JSON.parse(await f.text()); } catch (e) { agreementStatus(`${f.name}: ${e.message}`); return; }
+    // Pack paths in a file from disk resolve against the site's agreements/ folder,
+    // so "../packs/cafe.json" finds a shipped pack; inline pack objects need nothing.
+    await loadAgreementFrom(a, new URL("agreements/", location.href), f.name);
+  });
+  async function listAgreements() {
+    try {
+      const r = await fetch("agreements/index.json");
+      if (!r.ok) return;
+      for (const a of await r.json()) {
+        const o = document.createElement("option");
+        o.value = a.name;
+        o.textContent = a.name;
+        o.title = a.doc;
+        $("ag-select").append(o);
+      }
+    } catch { /* offline without the index: file loading still works */ }
+  }
 
   // ---------------------------------------------------------------- boot
 
@@ -405,8 +494,15 @@ import { Runes } from "./runes.js";
       }
     }
     indexSpec();
-    if (runes) for (const t of savedPacks()) addPack(t);
+    await listAgreements();
+    if (runes) {
+      let saved = null;
+      try { saved = localStorage.getItem(AGREEMENT); } catch { /* ignore */ }
+      if (saved && applyAgreement(saved)) standardGlyphs();
+      for (const t of savedPacks()) addPack(t);
+    }
     afterPacks("");
+    agreementStatus("");
     if (!load()) { tape = EXAMPLE.map((r) => JSON.parse(JSON.stringify(r))); example = true; }
     renderTape();
     renderEditor();

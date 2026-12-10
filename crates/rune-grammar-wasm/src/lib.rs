@@ -409,6 +409,76 @@ pub unsafe extern "C" fn cr_add_pack(ptr: *const u8, len: usize) -> usize {
     })
 }
 
+/// Replace the grammar with an agreement: core + code + its packs, with its
+/// glyphs. The JSON is `{"name", "doc", "packs": [pack, ...], "glyphs": {}}`
+/// with each pack inline (the page fetches pack files itself). Writes
+/// `{"ok": true, "name", "packs": [...]}` or `{"ok": false, "error"}`.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_load_agreement(ptr: *const u8, len: usize) -> usize {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let v = match agreement_grammar(&text) {
+            Ok((name, g)) => {
+                s.grammar = g;
+                s.state = StreamState::new();
+                let packs: Vec<&str> = g.packs().iter().map(|p| p.name).collect();
+                serde_json::json!({ "ok": true, "name": name, "packs": packs })
+            }
+            Err(e) => serde_json::json!({ "ok": false, "error": e }),
+        };
+        s.out = v.to_string().into_bytes();
+        s.out.len()
+    })
+}
+
+fn agreement_grammar(text: &str) -> Result<(String, Grammar), String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let o = v.as_object().ok_or("an agreement is a JSON object")?;
+    if let Some(k) = o
+        .keys()
+        .find(|k| !["name", "doc", "packs", "glyphs"].contains(&k.as_str()))
+    {
+        return Err(format!("unknown key {k:?} in the agreement"));
+    }
+    let name = o
+        .get("name")
+        .and_then(|n| n.as_str())
+        .ok_or("the agreement needs a name")?;
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(format!(
+            "agreement name {name:?}: 1 to 64 of a-z, 0-9 and -"
+        ));
+    }
+    let mut packs = Grammar::core_and_code().packs().to_vec();
+    for p in o
+        .get("packs")
+        .and_then(|p| p.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        packs.push(rune_grammar::load_pack_value(p.clone()).map_err(|e| e.to_string())?);
+    }
+    let mut glyphs = Vec::new();
+    if let Some(g) = o.get("glyphs") {
+        for (k, v) in g.as_object().ok_or("glyphs is an object")? {
+            let v = v.as_str().ok_or("each glyph is a string")?;
+            glyphs.push((k.clone(), v.to_string()));
+        }
+    }
+    let packs = rune_grammar::reglyph(&packs, &glyphs).map_err(|e| e.to_string())?;
+    let g = Grammar::from_packs(packs).map_err(|e| format!("agreement {name}: {e}"))?;
+    Ok((name.to_string(), g))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -546,5 +616,23 @@ mod tests {
         let v = parse_vocab(&buf).unwrap();
         assert_eq!(v, vec![b"ab".to_vec(), vec![], vec![], b"c".to_vec()]);
         assert!(parse_vocab(&buf[..buf.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn an_agreement_moves_a_glyph_and_refuses_a_clash() {
+        let pack = r#"{"name": "shop", "intents": [{"name": "TILL", "glyph": "🧾", "doc": "x"}]}"#;
+        let a = format!(
+            r#"{{"name": "corner-shop", "doc": "x", "packs": [{pack}], "glyphs": {{"TILL": "💰"}}}}"#
+        );
+        let (name, g) = agreement_grammar(&a).unwrap();
+        assert_eq!(name, "corner-shop");
+        assert_eq!(g.intent("TILL").unwrap().1.glyph, Some("💰"));
+        let search = Grammar::core().intent("SEARCH").unwrap().1.glyph.unwrap();
+        let clash = format!(
+            r#"{{"name": "x", "doc": "x", "packs": [{pack}], "glyphs": {{"TILL": "{search}"}}}}"#
+        );
+        assert!(agreement_grammar(&clash).unwrap_err().contains("glyph"));
+        assert!(agreement_grammar(r#"{"name": "Bad Name", "doc": "x"}"#).is_err());
+        assert!(agreement_grammar(r#"{"name": "x", "doc": "x", "colour": 1}"#).is_err());
     }
 }

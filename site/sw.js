@@ -1,7 +1,7 @@
 // Offline after first load: the page, its scripts, the rune-grammar wasm
 // and the vendored runtime are cached here. The model files are cached by
 // transformers.js in the browser's Cache API (cache "transformers-cache").
-const CACHE = "code-runes-demo-v4";
+const CACHE = "code-runes-demo-v5";
 const SHELL = [
   "./", "index.html", "style.css", "app.js", "engine.js", "runes.js", "tasks.js", "playground.js", "keyboard.html", "keyboard.js", "demo-prompts.txt", "tasks.jsonl",
   "pkg/rune_grammar_wasm.wasm",

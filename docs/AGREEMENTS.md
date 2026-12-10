@@ -61,6 +61,16 @@ glyph 💰 is used by both SALESLINE and REVENUE; free for REVENUE: 🧾 🪙 �
 1 clash(es): these packs can't load together under agreement darjeeling-cafe
 ```
 
+## In the keyboard
+
+The [rune keyboard](https://nixpt.github.io/code-runes/keyboard.html) has an
+**Agreement** picker with the shipped agreements, and **Load an agreement** for
+your own file. Under an agreement the keys, the tape and the copied glyph form
+all use its glyphs; the choice is kept across reloads, and *None* (or *Remove
+packs*) goes back to the standard glyphs. In a file loaded from disk, pack paths
+resolve against the site's `agreements/` folder, so `"../packs/cafe.json"` finds
+a shipped pack; a pack can also be written inline, as the object itself.
+
 ## Envelopes
 
 An envelope names the agreement its stream was written under:

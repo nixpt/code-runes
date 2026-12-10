@@ -130,6 +130,13 @@ footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--s
       <button type="button" class="b" id="pk-reset" hidden>Remove packs</button>
     </div>
     <p class="status" id="pk-status">A pack is a JSON file of a field's own runes: a café's menu, a warehouse's bins, a trip's flights.</p>
+    <div class="row packs">
+      <label for="ag-select">Agreement</label>
+      <select id="ag-select"><option value="">None: the standard glyphs</option></select>
+      <label class="b" for="agfile">Load an agreement</label>
+      <input type="file" id="agfile" accept=".json,application/json" class="vh">
+    </div>
+    <p class="status" id="ag-status">An agreement is what two sides settle on: which packs, and which glyph means which rune. The same 💰 can mean different runes under different agreements.</p>
   </section>
 
   <section class="ed panel" id="editor" aria-labelledby="ed-h">

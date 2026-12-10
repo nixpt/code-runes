@@ -26,7 +26,34 @@ else
   cp "$here/third_party/onnxruntime-web.LICENSE" "$here/vendor/onnxruntime-web.LICENSE"
 fi
 cp "$root/docs/demo-prompts.txt" "$root/examples/tasks.jsonl" "$here/"
-# Domain packs the keyboard can load (generated copies of ../packs).
+# Domain packs the keyboard can load: copies of ../packs with every
+# "values_file" filled in (one value per line, blank and # lines skipped, as
+# code-runes reads it), since the page can't read the pack's data folder.
 mkdir -p "$here/packs"
-cp "$root"/packs/*.json "$here/packs/"
+node -e '
+const fs = require("fs"), path = require("path");
+const [src, out] = process.argv.slice(1);
+const fill = (v, dir) => {
+  if (Array.isArray(v)) return v.map((x) => fill(x, dir));
+  if (!v || typeof v !== "object") return v;
+  const o = {};
+  for (const [k, x] of Object.entries(v)) if (k !== "values_file") o[k] = fill(x, dir);
+  if (v.values_file) o.values = fs.readFileSync(path.join(dir, v.values_file), "utf8")
+    .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  return o;
+};
+for (const f of fs.readdirSync(src).filter((f) => f.endsWith(".json"))) {
+  const pack = JSON.parse(fs.readFileSync(path.join(src, f), "utf8"));
+  fs.writeFileSync(path.join(out, f), JSON.stringify(fill(pack, src), null, 1) + "\n");
+}
+' "$root/packs" "$here/packs"
+# Agreements the keyboard offers, and an index of them (name and doc).
+mkdir -p "$here/agreements"
+cp "$root"/agreements/*.json "$here/agreements/"
+node -e '
+const fs = require("fs"), dir = process.argv[1];
+const list = fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json").sort()
+  .map((f) => { const a = JSON.parse(fs.readFileSync(dir + "/" + f, "utf8")); return { name: a.name, doc: a.doc, file: f }; });
+fs.writeFileSync(dir + "/index.json", JSON.stringify(list, null, 1) + "\n");
+' "$here/agreements"
 ls -l "$here/pkg" "$here/vendor"
