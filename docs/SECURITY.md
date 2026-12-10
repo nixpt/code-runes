@@ -15,7 +15,11 @@ cannot do, so you can decide where to run it.
 
 ## Translation (`translate` and the prompt hook)
 
-These are separate from the MCP server and off by default.
+These are separate from the MCP server. `translate` and the hook's English
+path run nothing until `CODE_RUNES_TRANSLATOR` is set. Without it, the hook
+only reads what needs no model (runes, typed stand-ins and lone gestures),
+reading the transcript's last assistant message for a short reply; it starts
+no process. `CODE_RUNES_HOOK=off` turns the hook off entirely.
 
 - They run exactly one program: the command line in `CODE_RUNES_TRANSLATOR`,
   through `sh -c`, with the prompt on stdin. The user sets it; code-runes
@@ -24,7 +28,8 @@ These are separate from the MCP server and off by default.
   examples, the user's message and, for a short reply, the last question
   from the Claude Code transcript. Nothing else from the project.
 - The reply is only parsed and checked. Runes in it are never executed, by
-  `translate` or by the hook.
+  `translate` or by the hook. The same holds for a gesture: 👍 is added to
+  the context as "yes, the answer to <question>"; the hook acts on nothing.
 - The hook prints context and always exits 0. If the command fails, hangs
   past `CODE_RUNES_TRANSLATOR_TIMEOUT` (default 12 s, killed after) or
   returns no valid runes, the message goes through unchanged.

@@ -51,7 +51,7 @@ code-runes unglyph [STREAM|-]                            glyph form -> ASCII str
 code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
 code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
-code-runes hook prompt                                   Claude Code UserPromptSubmit hook (opt-in)
+code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 

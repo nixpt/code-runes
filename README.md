@@ -227,16 +227,35 @@ $ code-runes translate "merge 224 and 225, then gate the result"
 `--context "Merge PR #3?"` gives a short reply such as "yes" its question;
 `--json` reports attempts and whether the fallback was used.
 
-**Claude Code hook.** The plugin registers `code-runes hook prompt` for
-`UserPromptSubmit`. It is off until `CODE_RUNES_TRANSLATOR` is set in the
-environment Claude Code runs in. Then each message you send gets its rune
-translation and plain-English reading added to the model's context, beside
-your words (which take precedence). Slash commands, `!` shell lines and
-messages over 4,000 characters are skipped; runes you type yourself are
-explained without a model call; a short reply is read as the answer to the
-last question in the transcript. The hook never blocks a message. Each
-model call is limited to `CODE_RUNES_TRANSLATOR_TIMEOUT` seconds (default
-12), and the hook to 30 s.
+**The prompt hook.** The plugin registers `code-runes hook prompt` for
+Claude Code's `UserPromptSubmit`. Each message you send gets a rune reading
+added to the model's context, beside your words (which take precedence):
+
+- **Runes you type** (ASCII or glyph form) are explained. No model.
+- **Typed stand-ins** let you send glyphs without an emoji keyboard or
+  font: an intent's name as a shortcode (`:verify:` is ✅️, `:execute:` is
+  ⚡️), a codepoint (`0x1F44D`, `0x0001F44D`, `U+1F44D`), or a gesture
+  name (`:+1:`, `:-1:`, `:howdy:`).
+- **A lone gesture or glyph** is read as the answer to the last question in
+  the transcript. No model:
+
+  | You send | Read as |
+  |---|---|
+  | 👍 `:+1:` `0x1F44D` | yes: `[EXECUTE:task=<the question>:async=false]` |
+  | 👎 `:-1:` | no |
+  | 🤠 `:howdy:` | how are you doing? `[ASK:question=status]` |
+  | an intent glyph (`:summarize:`, ...) | that intent applied to the question, e.g. `[SUMMARIZE:input0=<the question>]` |
+
+- **English** is translated only when `CODE_RUNES_TRANSLATOR` names a model
+  command; without one it is left alone. A short reply is read as the
+  answer to the last question.
+
+Slash commands, `!` shell lines and messages over 4,000 characters are
+skipped, and the hook never blocks a message. `CODE_RUNES_HOOK=off` turns it
+off. Each model call is limited to `CODE_RUNES_TRANSLATOR_TIMEOUT` seconds
+(default 12), and the hook to 30 s. `--plain` prints the reading as plain
+text instead of Claude Code's JSON, for harnesses that add a hook's stdout
+to the context as is.
 
 How well this works was measured on 55 requests before it shipped: Claude
 Haiku 5.5 with one retry passed 50 (38 of 40 short human requests); keyword
@@ -328,7 +347,7 @@ code-runes unglyph [STREAM|-]                            glyph form -> ASCII str
 code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
 code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
-code-runes hook prompt                                   Claude Code UserPromptSubmit hook (opt-in)
+code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 

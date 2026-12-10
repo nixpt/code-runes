@@ -22,7 +22,7 @@ usage:
   code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
   code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
   code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
-  code-runes hook prompt                                   Claude Code UserPromptSubmit hook (opt-in)
+  code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
@@ -73,6 +73,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut cfg_file = None;
     let mut json = false;
     let mut full = false;
+    let mut plain = false;
     let mut max_runes = None;
     let mut context = None;
     let mut rest = Vec::new();
@@ -82,6 +83,7 @@ fn real_main() -> Result<ExitCode, String> {
             "--config" => cfg_file = Some(args.next().ok_or("--config needs a value")?),
             "--json" => json = true,
             "--full" => full = true,
+            "--plain" => plain = true,
             "--max-runes" => {
                 let n: usize = args
                     .next()
@@ -306,6 +308,9 @@ fn real_main() -> Result<ExitCode, String> {
             if one.as_deref() != Some("prompt") {
                 return Err("usage: code-runes hook prompt".into());
             }
+            if std::env::var("CODE_RUNES_HOOK").is_ok_and(|v| v.eq_ignore_ascii_case("off")) {
+                return Ok(ExitCode::SUCCESS);
+            }
             let mut stdin = String::new();
             let _ = std::io::stdin().read_to_string(&mut stdin);
             let secs = std::env::var("CODE_RUNES_TRANSLATOR_TIMEOUT")
@@ -313,12 +318,14 @@ fn real_main() -> Result<ExitCode, String> {
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(12);
             let cmd = std::env::var("CODE_RUNES_TRANSLATOR").ok();
-            if let Some(out) = code_runes::hook::respond(
-                &Grammar::core_and_code(),
-                &stdin,
-                cmd.as_deref(),
-                std::time::Duration::from_secs(secs),
-            ) {
+            let g = Grammar::core_and_code();
+            let timeout = std::time::Duration::from_secs(secs);
+            let out = if plain {
+                code_runes::hook::reading(&g, &stdin, cmd.as_deref(), timeout)
+            } else {
+                code_runes::hook::respond(&g, &stdin, cmd.as_deref(), timeout)
+            };
+            if let Some(out) = out {
                 println!("{out}");
             }
             Ok(ExitCode::SUCCESS)
