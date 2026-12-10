@@ -137,6 +137,16 @@ the model's token byte table as a trie from the current `Fsm` state, and end
 of sequence is allowed only after a complete rune. The prompt's grammar
 section, the mask and the validator all come from the same spec table.
 
+The **rune keyboard** (<https://nixpt.github.io/code-runes/keyboard.html>) is
+for typing runes on a phone or anywhere without the CLI. It has a key for
+each of the 11 core intents and 10 code-pack runes, plus the three gestures
+👍 👎 🤠. Tapping a key opens that rune's fields: free text, choices,
+number ranges and lists. The line is written in canonical order and
+checked by the same grammar module as you type, and a line with a missing
+required field can't be added. Copy the stream as runes, in glyph form or
+as a glyph line, and paste it into any harness. The keys and fields are
+read from the grammar's spec, so they can't drift from it.
+
 ```sh
 cd site
 npm ci
@@ -144,6 +154,7 @@ CARGO_TARGET_DIR=../target sh build.sh   # wasm module -> pkg/, runtime -> vendo
 node serve.mjs                          # http://127.0.0.1:8787/
 node test/headless.mjs --bench --offline   # headless Chrome: load, latency, 30-prompt compare
 node test/playground-check.mjs            # headless Chrome: playground verdicts, no model
+node test/keyboard-check.mjs              # headless Chrome: the rune keyboard, no model
 ```
 
 On 30 requests, confined, greedy decoding: the 360M model wrote 30/30
