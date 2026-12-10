@@ -41,6 +41,8 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 - `lint`: canonical form above the grammar (field order, required fields,
   value kinds).
 - `glyph_line`: an optional rendering for people.
+- `envelope`: `Envelope` puts a sender, a confidence and a context around
+  a stream; `chain_confidence` takes the weakest link of a chain.
 - `explain` / `explain_stream`: one plain-English sentence per rune, for
   people who do not read the wire format.
 - Two packs: `CORE` (the 11 reasoning intents, free text values) and `CODE`

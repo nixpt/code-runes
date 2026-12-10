@@ -32,7 +32,7 @@ plugin/               Claude Code plugin: MCP server config + skill
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
-examples/             rune streams, a CAISON order, a CAISON config and task JSONL
+examples/             rune streams, envelopes, a CAISON order, a CAISON config and task JSONL
 eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement
 crates/rune-grammar-wasm  the grammar engine for the browser (validator + token mask)
@@ -206,6 +206,37 @@ status is 1. `--json` prints one `{"line","ok","text"}` object per line.
 The other direction, English to runes, is being measured against the test
 set in [eval/translate](eval/translate/README.md) before a translator ships.
 
+## Envelopes
+
+A rune says what to do; an envelope says who is asking and how sure they
+are. `rune_grammar::Envelope` is a JSON object around a rune stream:
+
+```json
+{"id":"m2","from":{"name":"reviewer","role":"reviewer"},
+ "runes":"[VERIFY:claim=gate_green:evidence0=60_passed]\n[REPORT:ticket=CR-12:gate=green]",
+ "confidence":0.8,"context":{"task":"CR-12"},
+ "entities":[{"name":"3f2a9c1","type":"commit"}]}
+```
+
+`id`, `from.name`, `runes` and `confidence` (0 to 1) are required;
+`context` (`domain`, `task`, `memory`), `entities` and `constraints` are
+optional. Loading refuses a confidence outside 0 to 1, and
+`Envelope::check` validates the rest and parses the runes. The sender is
+whatever the sender wrote: it is a claim, not an identity check.
+`chain_confidence` gives a chain of envelopes the confidence of its weakest
+link. `confidence_from_words` reads certainty words ("probably", "I doubt")
+for a translator with nothing better.
+
+```text
+$ code-runes envelope examples/envelopes.jsonl
+m1 from lead (0.95):
+  Work order CR-12 in code-runes, files src/fsm.rs; done when tests_green.
+m2 from reviewer (0.80):
+  Verify gate_green against 60_passed.
+  Report on CR-12: commit 3f2a9c1, gate green.
+chain confidence 0.80
+```
+
 ## Install
 
 Install the binary (it lands in `~/.cargo/bin`, which must be on `PATH`):
@@ -255,6 +286,7 @@ code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
 code-runes glyphs [STREAM|-]                             optional glyph line
 code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
+code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 
