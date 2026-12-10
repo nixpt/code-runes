@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use code_runes::caison_io::apply_config;
-use code_runes::mcp::{check_stream, order_text, serve};
+use code_runes::mcp::{check_stream_budget, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
 use rune_grammar::{
     chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
@@ -14,7 +14,7 @@ const USAGE: &str = "code-runes: rune streams for coding agents
 
 usage:
   code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes, print results
-  code-runes check [STREAM|-]                              validate + lint, canonical forms
+  code-runes check [--max-runes N] [STREAM|-]              validate + lint + economy notes, canonical forms
   code-runes spec [--json]                                 print the grammar
   code-runes order FILE                                    CAISON order -> rune stream
   code-runes glyphs [--full] [STREAM|-]                    glyph line; --full: the whole stream in glyph form
@@ -73,6 +73,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut cfg_file = None;
     let mut json = false;
     let mut full = false;
+    let mut max_runes = None;
     let mut context = None;
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
@@ -81,6 +82,17 @@ fn real_main() -> Result<ExitCode, String> {
             "--config" => cfg_file = Some(args.next().ok_or("--config needs a value")?),
             "--json" => json = true,
             "--full" => full = true,
+            "--max-runes" => {
+                let n: usize = args
+                    .next()
+                    .ok_or("--max-runes needs a value")?
+                    .parse()
+                    .map_err(|_| "--max-runes needs a positive integer")?;
+                if n == 0 {
+                    return Err("--max-runes needs a positive integer".into());
+                }
+                max_runes = Some(n);
+            }
             "--context" => context = Some(args.next().ok_or("--context needs a value")?),
             _ => rest.push(a),
         }
@@ -103,7 +115,8 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "check" => {
-            let (out, ok) = check_stream(&runes(one)?);
+            let budget = rune_grammar::Budget { max_runes };
+            let (out, ok) = check_stream_budget(&runes(one)?, budget);
             print!("{out}");
             Ok(if ok {
                 ExitCode::SUCCESS

@@ -41,6 +41,31 @@ numbered in sequence). The canonical form, which the writer (`encode`,
 `code-runes check` validates a stream and prints canonical forms without
 running anything.
 
+## Economy
+
+The grammar decides what a rune may look like, not how much a message says.
+The rule for writers, human or model, is to say the least that carries the
+meaning:
+
+- one rune when there is one fact (`[REPORT:gate=green]` is a whole reply);
+- no restating of runes received (a count in a `VERIFY` is enough);
+- a value names a fact; detail goes in a file the rune points to;
+- a glyph line only when a person is reading.
+
+`economy` (in `rune-grammar`) checks a parsed stream and returns notes:
+
+| Note | When |
+|---|---|
+| long value | a free-text value over 60 characters, counted after percent-decoding (paths, spans, numbers and closed sets are exempt) |
+| repeated rune | a rune identical to an earlier one in the stream |
+| long stream | more than 8 runes, when no budget is set |
+| over budget | more runes than `Budget::max_runes` |
+
+Notes never make a stream invalid. A budget is the one hard limit:
+`code-runes check --max-runes N` and the MCP `runes_check` argument
+`max_runes` fail a stream with more than N runes, so an order can cap a
+reply.
+
 ## Packs
 
 A pack is a table of intents that share one value class.

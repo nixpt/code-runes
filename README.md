@@ -28,7 +28,7 @@ name the site or targets; the agent does the work with its own audited tools.
 ```
 crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
 crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
-plugin/               Claude Code plugin: MCP server config + skill
+plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes)
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
@@ -293,8 +293,10 @@ code-runes --help
 
 (`/plugin marketplace add /path/to/code-runes` works with a local checkout.)
 
-The plugin starts `code-runes mcp` in the project directory and adds the
-`code-runes` skill. Without the plugin system:
+The plugin starts `code-runes mcp` in the project directory and adds two
+skills: `code-runes` (batching lookups through the server) and
+`speaking-runes` (how an agent writes, reads and economises runes when an
+order says to talk in runes). Without the plugin system:
 
 ```sh
 claude mcp add code-runes -- code-runes mcp
@@ -318,7 +320,7 @@ Run `code-runes mcp [--root DIR] [--config FILE]` as a stdio server. Tools:
 
 ```text
 code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes
-code-runes check [STREAM|-]                              validate + lint
+code-runes check [--max-runes N] [STREAM|-]              validate + lint + economy notes
 code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
 code-runes glyphs [--full] [STREAM|-]                    glyph line, or the stream in glyph form

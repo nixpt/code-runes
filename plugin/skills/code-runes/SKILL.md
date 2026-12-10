@@ -41,6 +41,18 @@ Paths are relative to the working root. Hidden directories and `target`,
   pointer-only messages between agents. Put one fact in each field
   (`commit=3f2a9c1`, `tests=41_passed`, `gate=green`), not a paragraph.
 
+## Economy: say the least that carries the meaning
+
+- One rune when there is one fact. A reply of `[REPORT:gate=green]` is complete.
+- Do not restate runes you received; a count in a `VERIFY` is enough.
+- A value names a fact; it is not a sentence. Put detail in a file and point to it.
+- Add a glyph line only when a person is reading.
+
+`runes_check` (and `code-runes check`) prints `note:` lines for a free-text
+value over 60 characters, a repeated rune, and a stream over 8 runes. Notes
+never fail a check. `max_runes` (CLI `--max-runes N`) is a hard budget: a
+longer stream fails.
+
 The 11 core reasoning intents (`SEARCH PLAN REASON COMPARE VERIFY REFLECT
 RECALL CREATE EXECUTE ASK SUMMARIZE`) also parse; they are reasoning steps
 and are reported as not run.

@@ -43,7 +43,7 @@ Step-by-step setup, including what to do when opencode reports
 
 ```text
 code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes
-code-runes check [STREAM|-]                              validate + lint
+code-runes check [--max-runes N] [STREAM|-]              validate + lint + economy notes
 code-runes spec [--json]                                 print the grammar
 code-runes order FILE                                    CAISON order -> rune stream
 code-runes glyphs [--full] [STREAM|-]                    glyph line, or the stream in glyph form
