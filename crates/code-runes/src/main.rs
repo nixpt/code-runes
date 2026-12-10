@@ -126,8 +126,12 @@ fn real_main() -> Result<ExitCode, String> {
     let grammar = code_runes::packs::init(agreement.as_deref(), &pack_files)?;
     let under = code_runes::packs::agreement_name();
     // Human-facing commands read the glyph form too.
-    let runes =
-        |arg: Option<String>| -> Result<String, String> { Ok(from_glyphs(&grammar, &input(arg)?)) };
+    let runes = |arg: Option<String>| -> Result<String, String> {
+        // An agreed pattern is a whole line standing for a stream; expand it
+        // before reading the glyph form.
+        let text = code_runes::packs::expand_patterns(&input(arg)?);
+        Ok(from_glyphs(&grammar, &text))
+    };
     match cmd.as_str() {
         "run" => {
             let cfg = config(root, cfg_file)?;

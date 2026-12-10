@@ -18,8 +18,9 @@
 
 use std::cell::RefCell;
 
+use rune_grammar::agreement::Agreement;
 use rune_grammar::fsm::State;
-use rune_grammar::{glyph_line, lint, parse_stream, Fsm, Grammar};
+use rune_grammar::{glyph_line, lint, load_pack_value, parse_stream, reglyph, Fsm, Grammar};
 
 /// Pick a grammar by number: 0 core, 1 code, 2 core and code.
 pub fn grammar_by_id(id: u32) -> Grammar {
@@ -236,6 +237,7 @@ pub fn parse_vocab(buf: &[u8]) -> Option<Vec<Vec<u8>>> {
 
 struct Session {
     grammar: Grammar,
+    agreement: Option<Agreement>,
     trie: Option<TokenTrie>,
     state: StreamState,
     max_lines: u32,
@@ -245,6 +247,7 @@ struct Session {
 thread_local! {
     static S: RefCell<Session> = RefCell::new(Session {
         grammar: Grammar::code(),
+        agreement: None,
         trie: None,
         state: StreamState::new(),
         max_lines: 1,
@@ -281,6 +284,7 @@ pub extern "C" fn cr_set_grammar(id: u32) {
     S.with(|s| {
         let mut s = s.borrow_mut();
         s.grammar = grammar_by_id(id);
+        s.agreement = None;
         s.state = StreamState::new();
     })
 }
@@ -365,8 +369,32 @@ pub unsafe extern "C" fn cr_check(ptr: *const u8, len: usize) -> usize {
     let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
     S.with(|s| {
         let mut s = s.borrow_mut();
+        let text = match &s.agreement {
+            Some(a) => a.expand(&text),
+            None => text,
+        };
         let v = check_stream(&s.grammar, &text);
         s.out = v.to_string().into_bytes();
+        s.out.len()
+    })
+}
+
+/// Expand agreed patterns in a UTF-8 text with the agreement in force. The
+/// result is plain UTF-8 at [`cr_out_ptr`], length returned; without an
+/// agreement the text comes back unchanged.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_expand(ptr: *const u8, len: usize) -> usize {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let out = match &s.agreement {
+            Some(a) => a.expand(&text),
+            None => text,
+        };
+        s.out = out.into_bytes();
         s.out.len()
     })
 }
@@ -410,9 +438,13 @@ pub unsafe extern "C" fn cr_add_pack(ptr: *const u8, len: usize) -> usize {
 }
 
 /// Replace the grammar with an agreement: core + code + its packs, with its
-/// glyphs. The JSON is `{"name", "doc", "packs": [pack, ...], "glyphs": {}}`
-/// with each pack inline (the page fetches pack files itself). Writes
-/// `{"ok": true, "name", "packs": [...]}` or `{"ok": false, "error"}`.
+/// glyphs, pictures and patterns. The JSON is
+/// `{"name", "doc", "packs": [pack, ...], "glyphs": {}, "pictures": {},
+/// "patterns": [...]}` with each pack inline (the page fetches pack files
+/// itself; picture paths are the page's to resolve). Writes
+/// `{"ok": true, "name", "packs": [...], "pictures": {...}, "patterns": [...]}`
+/// or `{"ok": false, "error"}`. From then on [`cr_check`] and [`cr_expand`]
+/// expand agreed patterns until the grammar is replaced.
 ///
 /// # Safety
 /// `ptr..ptr+len` must be readable wasm memory.
@@ -422,11 +454,21 @@ pub unsafe extern "C" fn cr_load_agreement(ptr: *const u8, len: usize) -> usize 
     S.with(|s| {
         let mut s = s.borrow_mut();
         let v = match agreement_grammar(&text) {
-            Ok((name, g)) => {
+            Ok((a, g)) => {
                 s.grammar = g;
                 s.state = StreamState::new();
                 let packs: Vec<&str> = g.packs().iter().map(|p| p.name).collect();
-                serde_json::json!({ "ok": true, "name": name, "packs": packs })
+                let pictures: std::collections::BTreeMap<&str, &str> = a
+                    .pictures
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str()))
+                    .collect();
+                let v = serde_json::json!({
+                    "ok": true, "name": a.name, "packs": packs,
+                    "pictures": pictures, "patterns": a.patterns,
+                });
+                s.agreement = Some(a);
+                v
             }
             Err(e) => serde_json::json!({ "ok": false, "error": e }),
         };
@@ -435,48 +477,17 @@ pub unsafe extern "C" fn cr_load_agreement(ptr: *const u8, len: usize) -> usize 
     })
 }
 
-fn agreement_grammar(text: &str) -> Result<(String, Grammar), String> {
+fn agreement_grammar(text: &str) -> Result<(Agreement, Grammar), String> {
     let v: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let o = v.as_object().ok_or("an agreement is a JSON object")?;
-    if let Some(k) = o
-        .keys()
-        .find(|k| !["name", "doc", "packs", "glyphs"].contains(&k.as_str()))
-    {
-        return Err(format!("unknown key {k:?} in the agreement"));
-    }
-    let name = o
-        .get("name")
-        .and_then(|n| n.as_str())
-        .ok_or("the agreement needs a name")?;
-    if name.is_empty()
-        || name.len() > 64
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
-        return Err(format!(
-            "agreement name {name:?}: 1 to 64 of a-z, 0-9 and -"
-        ));
-    }
+    let a = Agreement::from_json(&v)?;
     let mut packs = Grammar::core_and_code().packs().to_vec();
-    for p in o
-        .get("packs")
-        .and_then(|p| p.as_array())
-        .map(Vec::as_slice)
-        .unwrap_or_default()
-    {
-        packs.push(rune_grammar::load_pack_value(p.clone()).map_err(|e| e.to_string())?);
+    for p in &a.packs {
+        packs.push(load_pack_value(p.clone()).map_err(|e| e.to_string())?);
     }
-    let mut glyphs = Vec::new();
-    if let Some(g) = o.get("glyphs") {
-        for (k, v) in g.as_object().ok_or("glyphs is an object")? {
-            let v = v.as_str().ok_or("each glyph is a string")?;
-            glyphs.push((k.clone(), v.to_string()));
-        }
-    }
-    let packs = rune_grammar::reglyph(&packs, &glyphs).map_err(|e| e.to_string())?;
-    let g = Grammar::from_packs(packs).map_err(|e| format!("agreement {name}: {e}"))?;
-    Ok((name.to_string(), g))
+    let packs = reglyph(&packs, &a.glyphs).map_err(|e| e.to_string())?;
+    let g = Grammar::from_packs(packs).map_err(|e| format!("agreement {}: {e}", a.name))?;
+    a.check(&g)?;
+    Ok((a, g))
 }
 
 #[cfg(test)]
@@ -624,8 +635,8 @@ mod tests {
         let a = format!(
             r#"{{"name": "corner-shop", "doc": "x", "packs": [{pack}], "glyphs": {{"TILL": "💰"}}}}"#
         );
-        let (name, g) = agreement_grammar(&a).unwrap();
-        assert_eq!(name, "corner-shop");
+        let (ag, g) = agreement_grammar(&a).unwrap();
+        assert_eq!(ag.name, "corner-shop");
         assert_eq!(g.intent("TILL").unwrap().1.glyph, Some("💰"));
         let search = Grammar::core().intent("SEARCH").unwrap().1.glyph.unwrap();
         let clash = format!(
@@ -634,5 +645,48 @@ mod tests {
         assert!(agreement_grammar(&clash).unwrap_err().contains("glyph"));
         assert!(agreement_grammar(r#"{"name": "Bad Name", "doc": "x"}"#).is_err());
         assert!(agreement_grammar(r#"{"name": "x", "doc": "x", "colour": 1}"#).is_err());
+    }
+
+    #[test]
+    fn an_agreement_carries_pictures_and_patterns() {
+        let pack = r#"{"name": "shop", "intents": [{"name": "TILL", "glyph": "🧾", "doc": "x"}]}"#;
+        let a = format!(
+            r#"{{"name": "corner-shop", "doc": "x", "packs": [{pack}],
+                "pictures": {{"TILL": "pics/till.svg"}},
+                "patterns": [{{"glyphs": "🧾🪙", "means": "a sale", "stream": "[TILL]"}}]}}"#
+        );
+        let (ag, _) = agreement_grammar(&a).unwrap();
+        assert_eq!(
+            ag.pictures,
+            vec![("TILL".to_string(), "pics/till.svg".to_string())]
+        );
+        assert_eq!(ag.expand(" 🧾🪙\u{FE0F} "), "[TILL]");
+        assert_eq!(ag.expand("[ASK:question=q]"), "[ASK:question=q]");
+        // A picture for an intent no pack has, or of a type a browser can't draw.
+        for bad in [
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "pictures": {{"NOPE": "a.svg"}}}}"#
+            ),
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "pictures": {{"TILL": "a.txt"}}}}"#
+            ),
+            // A URL would make the page fetch from another host.
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "pictures": {{"TILL": "https://tracker.example/x.png"}}}}"#
+            ),
+        ] {
+            assert!(agreement_grammar(&bad).is_err(), "{bad}");
+        }
+        // A pattern that is an intent's own glyph, or whose stream is not clean.
+        for bad in [
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "patterns": [{{"glyphs": "🧾", "means": "x", "stream": "[TILL]"}}]}}"#
+            ),
+            format!(
+                r#"{{"name": "x", "doc": "x", "packs": [{pack}], "patterns": [{{"glyphs": "🧾🪙", "means": "x", "stream": "[TILL:note=1]"}}]}}"#
+            ),
+        ] {
+            assert!(agreement_grammar(&bad).is_err(), "{bad}");
+        }
     }
 }

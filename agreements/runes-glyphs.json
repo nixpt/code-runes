@@ -1,6 +1,6 @@
 {
   "name": "runes-glyphs",
-  "doc": "The code-runes glyph font: the 11 core intents at U+EE00..U+EE0A, one meaning each.",
+  "doc": "The code-runes glyph font: the 11 core intents at U+EE00..U+EE0A, one meaning each",
   "glyphs": {
     "SEARCH": "\uee00",
     "PLAN": "\uee01",
@@ -13,5 +13,30 @@
     "EXECUTE": "\uee08",
     "ASK": "\uee09",
     "SUMMARIZE": "\uee0a"
-  }
+  },
+  "pictures": {
+    "SEARCH": "glyphs/glyphs/search.svg",
+    "PLAN": "glyphs/glyphs/plan.svg",
+    "REASON": "glyphs/glyphs/reason.svg",
+    "COMPARE": "glyphs/glyphs/compare.svg",
+    "VERIFY": "glyphs/glyphs/verify.svg",
+    "REFLECT": "glyphs/glyphs/reflect.svg",
+    "RECALL": "glyphs/glyphs/recall.svg",
+    "CREATE": "glyphs/glyphs/create.svg",
+    "EXECUTE": "glyphs/glyphs/execute.svg",
+    "ASK": "glyphs/glyphs/ask.svg",
+    "SUMMARIZE": "glyphs/glyphs/summarize.svg"
+  },
+  "patterns": [
+    {
+      "glyphs": "👁✅",
+      "means": "look at it, then check it",
+      "stream": "[REFLECT:subject=build:question=green]\n[VERIFY:claim=green:evidence0=tests]"
+    },
+    {
+      "glyphs": "🧠⚡",
+      "means": "think it through, then act",
+      "stream": "[REASON:method=decide:premise0=options]\n[EXECUTE:task=chosen:async=false]"
+    }
+  ]
 }

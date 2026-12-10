@@ -53,6 +53,20 @@ cp "$root"/agreements/*.json "$here/agreements/"
 # The runes-glyphs agreement's font (its glyphs are private-use code points).
 mkdir -p "$here/agreements/glyphs"
 cp "$root"/agreements/glyphs/runes-glyphs.ttf "$here/agreements/glyphs/"
+# Pictures the agreements name, at the paths they name (relative to the
+# agreement file), so the keyboard can show them.
+node -e '
+const fs = require("fs"), path = require("path");
+const [src, out] = process.argv.slice(1);
+for (const f of fs.readdirSync(src).filter((f) => f.endsWith(".json") && f !== "index.json")) {
+  const a = JSON.parse(fs.readFileSync(path.join(src, f), "utf8"));
+  for (const p of Object.values(a.pictures || {})) {
+    const to = path.join(out, p);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(path.join(src, p), to);
+  }
+}
+' "$root/agreements" "$here/agreements"
 node -e '
 const fs = require("fs"), dir = process.argv[1];
 const list = fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json").sort()

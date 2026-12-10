@@ -97,6 +97,83 @@ fn packs_check_holds_an_agreement_to_one_meaning_per_glyph() {
 }
 
 #[test]
+fn a_pattern_expands_to_its_stream() {
+    let a = agreement("runes-glyphs");
+    let (ok, out) = run(&["unglyph", "--agreement", &a, "👁✅"]);
+    assert!(ok, "{out}");
+    assert_eq!(
+        out.trim(),
+        "[REFLECT:subject=build:question=green]\n[VERIFY:claim=green:evidence0=tests]"
+    );
+    // U+FE0F is ignored when comparing: 👁✅ and 👁️✅️ are one pattern.
+    let (ok, out2) = run(&["unglyph", "--agreement", &a, "👁️✅️"]);
+    assert!(ok, "{out2}");
+    assert_eq!(out, out2);
+    // check reads it too, and without the agreement it means nothing.
+    let (ok, out) = run(&["check", "--agreement", &a, "👁✅"]);
+    assert!(ok, "{out}");
+    let (ok, out) = run(&["check", "👁✅"]);
+    assert!(!ok, "{out}");
+    // A line that is not exactly a pattern passes through.
+    let (ok, out) = run(&["unglyph", "--agreement", &a, "[ASK:question=q]"]);
+    assert!(ok, "{out}");
+    assert_eq!(out.trim(), "[ASK:question=q]");
+}
+
+#[test]
+fn a_picture_must_exist_beside_the_agreement() {
+    let dir = std::env::temp_dir().join(format!("cr-pics-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.json");
+    let write = |body: &str| std::fs::write(&f, body).unwrap();
+    write(r#"{"name":"pic","doc":"x","pictures":{"SEARCH":"nope.svg"}}"#);
+    assert!(read_agreement(&f).unwrap_err().contains("not found"));
+    write(r#"{"name":"pic","doc":"x","pictures":{"SEARCH":"yes.svg"}}"#);
+    std::fs::write(dir.join("yes.svg"), "<svg/>").unwrap();
+    assert!(read_agreement(&f).is_ok());
+    write(r#"{"name":"pic","doc":"x","pictures":{"SEARCH":"yes.txt"}}"#);
+    assert!(read_agreement(&f).unwrap_err().contains("want .svg"));
+    write(r#"{"name":"pic","doc":"x","pictures":{"NOPE":"yes.svg"}}"#);
+    assert!(read_agreement(&f).unwrap_err().contains("no loaded pack"));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_bad_pattern_is_refused_when_the_agreement_loads() {
+    let dir = std::env::temp_dir().join(format!("cr-pats-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("a.json");
+    let cases = [
+        (
+            r#"{"name":"p","doc":"x","patterns":[{"glyphs":"👁✅","means":"x","stream":"[NOTARUNE:key=x]"}]}"#,
+            "stream line",
+        ),
+        (
+            r#"{"name":"p","doc":"x","patterns":[{"glyphs":"👁✅","means":"x","stream":"[ASK:question=q]"},{"glyphs":"👁✅","means":"y","stream":"[ASK:question=q]"}]}"#,
+            "agreed twice",
+        ),
+        (
+            r#"{"name":"p","doc":"x","patterns":[{"glyphs":"👁✅","means":"two\nlines","stream":"[ASK:question=q]"}]}"#,
+            "one line",
+        ),
+        (
+            r#"{"name":"p","doc":"x","patterns":[{"glyphs":"👁✅","means":"x","stream":"[REFLECT:subject=x]"}]}"#,
+            "required",
+        ),
+        (
+            r#"{"name":"p","doc":"x","patterns":[{"glyphs":"👁 ✅","means":"x","stream":"[ASK:question=q]"}]}"#,
+            "short symbol",
+        ),
+    ];
+    for (body, want) in cases {
+        std::fs::write(&f, body).unwrap();
+        let e = read_agreement(&f).unwrap_err();
+        assert!(e.contains(want), "{body}: {e}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
 fn an_envelope_is_read_under_its_own_agreement() {
     let env = r#"{"id":"m1","from":{"name":"till"},"runes":"[REVENUE:start=2026-11-01:end=2026-11-30]","confidence":0.9,"agreement":"sales-desk"}"#;
     let dir = std::env::temp_dir().join(format!("cr-agree-{}", std::process::id()));

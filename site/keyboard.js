@@ -32,6 +32,7 @@ import { Runes } from "./runes.js";
   let draft = null; // { intent, vals }
   let editing = -1;
   let example = false;
+  let agreement = null; // { name, doc, pictures: {intent: url}, patterns: [] } in force
 
   // ---------------------------------------------------------------- values
 
@@ -70,6 +71,15 @@ import { Runes } from "./runes.js";
   const glyphOf = (row) => row.gesture || byName.get(row.intent).it.glyph || row.intent;
   const glyphForm = (row) => row.gesture ? row.gesture : "[" + glyphOf(row) + line(row).slice(1 + row.intent.length);
   const check = (text) => (runes && text.trim() ? runes.check(text) : null);
+  // The picture an agreement gives an intent, as a URL, or null.
+  const pictureOf = (intent) => (agreement && agreement.pictures[intent]) || null;
+  // A glyph, as a picture when the agreement has one: the glyph text stays alt.
+  const glyphHtml = (intent, glyph, cls) => {
+    const pic = pictureOf(intent);
+    return pic
+      ? `<img class="${cls}" src="${esc(pic)}" alt="${esc(glyph)}" title="${esc(glyph)}" aria-hidden="true">`
+      : `<span class="${cls}" aria-hidden="true">${esc(glyph)}</span>`;
+  };
 
   // ---------------------------------------------------------------- state
 
@@ -104,8 +114,10 @@ import { Runes } from "./runes.js";
     $("groups").innerHTML = spec.packs.map((pack) => {
       const cls = pack.name === "core" ? "" : pack.name === "code" ? "code" : "pack";
       const title = GROUP_TITLES[pack.name] || `${pack.name[0].toUpperCase()}${pack.name.slice(1)} pack`;
-      const keys = pack.intents.map((it) =>
-        `<button type="button" class="key ${cls}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}"><span class="g">${esc(it.glyph || it.name[0])}</span><span class="n">${esc(it.name)}</span></button>`).join("");
+      const keys = pack.intents.map((it) => {
+        const glyph = it.glyph || it.name[0];
+        return `<button type="button" class="key ${cls}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}">${glyphHtml(it.name, glyph, "g")}<span class="n">${esc(it.name)}</span></button>`;
+      }).join("");
       return `<div class="group"><h3>${esc(title)}</h3><div class="keys">${keys}</div></div>`;
     }).join("");
   }
@@ -128,7 +140,7 @@ import { Runes } from "./runes.js";
         else if (ln && ln.lints.length) msg = `<div class="msg warn">${esc(ln.lints.join("; "))}</div>`;
         else if (ln) msg = `<div class="msg ok">Checked</div>`;
         const cls = [ln && !ln.ok ? "bad" : "", i === editing ? "editing" : ""].join(" ");
-        return `<li class="${cls}"><span class="gl" aria-hidden="true">${esc(glyphOf(r))}</span><div><code>${esc(line(r))}</code>${msg}</div><div class="act"><button type="button" class="b sm" data-edit="${i}" aria-label="Edit line ${i + 1}">Edit</button><button type="button" class="b sm" data-del="${i}" aria-label="Delete line ${i + 1}">✕</button></div></li>`;
+        return `<li class="${cls}">${glyphHtml(r.intent, glyphOf(r), "gl")}<div><code>${esc(line(r))}</code>${msg}</div><div class="act"><button type="button" class="b sm" data-edit="${i}" aria-label="Edit line ${i + 1}">Edit</button><button type="button" class="b sm" data-del="${i}" aria-label="Delete line ${i + 1}">✕</button></div></li>`;
       }).join("");
     }
     const gestureOnly = tape.length === 1 && tape[0].gesture;
@@ -386,13 +398,62 @@ import { Runes } from "./runes.js";
 
   // ---------------------------------------------------------------- agreements
 
-  let agreement = null; // { name, doc } of the agreement in force
   const sentence = (t) => { const x = String(t || "").trim(); return !x || /[.!?]$/.test(x) ? x : x + "."; };
   function agreementStatus(msg) {
     $("ag-status").textContent = msg || (agreement
       ? `Under agreement ${agreement.name}: ${sentence(agreement.doc)} Glyphs mean what this agreement says; someone without it reads them as plain emoji.`
       : "No agreement: the standard glyphs.");
     $("ag-select").value = agreement && [...$("ag-select").options].some((o) => o.value === agreement.name) ? agreement.name : "";
+    renderAgreementExtras();
+  }
+
+  // The agreement's pictures are paths relative to the agreement file.
+  const defaultBase = () => new URL("agreements/", location.href);
+
+  // A rune stream back to tape rows, or null if this pack set can't read it.
+  function unescapeToken(v) {
+    return v.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  }
+  function rowsFromStream(stream) {
+    const rows = [];
+    for (const line of stream.split("\n")) {
+      const m = /^\[([A-Z]+)((?::[^\]]*)?)\]$/.exec(line.trim());
+      const known = m && byName.get(m[1]);
+      if (!known) return null;
+      const { it, pack } = known;
+      const vals = {};
+      for (const f of it.fields) if (f.field === "list") vals[f.stem] = [];
+      for (const part of (m[2] || "").split(":").slice(1)) {
+        const eq = part.indexOf("=");
+        if (eq < 0) return null;
+        const k = part.slice(0, eq);
+        const raw = part.slice(eq + 1);
+        const v = pack.values.class === "token" ? unescapeToken(raw) : raw;
+        const one = it.fields.find((f) => f.field === "one" && f.name === k);
+        if (one) { vals[k] = v; continue; }
+        const li = /^(.+?)(\d+)$/.exec(k);
+        const f = li && it.fields.find((x) => x.field === "list" && x.stem === li[1]);
+        if (!f) return null;
+        const i = +li[2];
+        while (vals[f.stem].length <= i) vals[f.stem].push("");
+        vals[f.stem][i] = v;
+      }
+      rows.push({ intent: m[1], vals });
+    }
+    return rows;
+  }
+
+  function renderAgreementExtras() {
+    const pats = (agreement && agreement.patterns) || [];
+    $("ag-patterns").hidden = !pats.length;
+    $("ag-decode-row").hidden = !pats.length;
+    $("ag-patterns").innerHTML = pats.map((p, i) =>
+      `<button type="button" class="b sm" data-pattern="${i}" title="${esc(p.means)}" aria-label="Insert ${esc(p.means)}">${esc(p.glyphs)}</button>`).join("");
+    if (!pats.length) {
+      $("ag-decode").value = "";
+      $("ag-decoded").hidden = true;
+      $("ag-decoded").textContent = "";
+    }
   }
   // Resolve pack paths (relative to `base`) to pack objects, so the engine gets the agreement inline.
   async function inlineAgreement(a, base) {
@@ -406,12 +467,14 @@ import { Runes } from "./runes.js";
     return { ...a, packs };
   }
   // Put an inline agreement in force; returns an error message or "".
-  function applyAgreement(text) {
+  function applyAgreement(text, base = defaultBase()) {
     if (!runes) return "The grammar engine isn't loaded, so agreements can't be used here.";
     const r = runes.loadAgreement(text);
     if (!r.ok) return r.error;
     const a = JSON.parse(text);
-    agreement = { name: r.name, doc: a.doc || "" };
+    const pictures = {};
+    for (const [k, p] of Object.entries(a.pictures || {})) pictures[k] = new URL(p, base).href;
+    agreement = { name: r.name, doc: a.doc || "", pictures, patterns: r.patterns || [] };
     packTexts = [];
     spec = runes.spec();
     indexSpec();
@@ -437,10 +500,31 @@ import { Runes } from "./runes.js";
   }
   async function loadAgreementFrom(a, base, label) {
     let err;
-    try { err = applyAgreement(JSON.stringify(await inlineAgreement(a, base))); }
+    try { err = applyAgreement(JSON.stringify(await inlineAgreement(a, base)), base); }
     catch (e) { err = e.message; }
     afterAgreement(err ? `${label}: ${err}` : "");
   }
+  $("ag-patterns").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pattern]");
+    if (!b || !agreement) return;
+    const p = agreement.patterns[+b.dataset.pattern];
+    const rows = p && rowsFromStream(p.stream);
+    if (!rows) {
+      agreementStatus(`Can't read ${p ? p.stream : "that pattern"} with the loaded packs.`);
+      return;
+    }
+    commit(tape.filter((r) => !r.gesture).concat(rows));
+  });
+  $("ag-decode").addEventListener("input", () => {
+    const v = $("ag-decode").value;
+    const out = runes && agreement ? runes.expand(v) : "";
+    $("ag-decoded").hidden = !v.trim();
+    $("ag-decoded").textContent = !v.trim()
+      ? ""
+      : out === v
+        ? `${v}: no agreed pattern in this agreement`
+        : out;
+  });
   $("ag-select").addEventListener("change", async () => {
     const name = $("ag-select").value;
     if (!name) { standardGlyphs(); afterAgreement(""); return; }

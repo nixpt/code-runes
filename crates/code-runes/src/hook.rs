@@ -180,7 +180,7 @@ pub fn reading(
     };
 
     // Runes (ASCII or glyph form): explain them, no model call.
-    let ascii = from_glyphs(g, &typed);
+    let ascii = from_glyphs(g, &crate::packs::expand_patterns(&typed));
     let (runes, how) = if check(g, &ascii).is_ok() {
         let how = if expanded {
             "written as runes, typed with stand-ins".to_string()

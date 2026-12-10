@@ -61,6 +61,15 @@ export class Runes {
     return this.withBytes(this.enc.encode(text), (p, n) => this.readOut(this.x.cr_check(p, n)));
   }
 
+  // Expand agreed patterns with the agreement in force: text in, text out.
+  expand(text) {
+    return this.withBytes(this.enc.encode(text), (p, n) => {
+      const len = this.x.cr_expand(p, n);
+      const q = this.x.cr_out_ptr();
+      return this.dec.decode(this.mem().slice(q, q + len));
+    });
+  }
+
   // tokens: array of Uint8Array (empty for special tokens).
   loadVocab(tokens) {
     let size = 0;

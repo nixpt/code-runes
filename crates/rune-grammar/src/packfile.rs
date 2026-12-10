@@ -167,7 +167,7 @@ enum KindFull {
 
 /// A glyph is any short symbol: an emoji, a letter from any script, a
 /// Private Use Area code point drawn by your own font.
-fn check_glyph(at: &str, g: &str) -> Result<(), PackError> {
+pub(crate) fn check_glyph(at: &str, g: &str) -> Result<(), PackError> {
     if g.is_empty()
         || g.len() > 32
         || g.chars()

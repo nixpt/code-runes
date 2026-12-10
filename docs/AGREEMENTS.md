@@ -24,7 +24,13 @@ stands for which rune.
   "glyphs": {
     "SALESLINE": "💰",
     "STOCKCHECK": "🌱"
-  }
+  },
+  "pictures": {
+    "SALESLINE": "pics/till.svg"
+  },
+  "patterns": [
+    {"glyphs": "🧾🪙", "means": "a sale", "stream": "[SALESLINE:date=2026-12-10:item=tea]"}
+  ]
 }
 ```
 
@@ -34,6 +40,49 @@ stands for which rune.
 | `doc` | One line: who agreed, and for what. |
 | `packs` | Pack files, relative to the agreement file. Core and code are always loaded. |
 | `glyphs` | Optional. Intent name → the glyph it carries here. Any intent can be given one, core and code included. |
+| `pictures` | Optional. Intent name → a picture for its key (`.svg`, `.png` or `.gif`), relative to the agreement file. Display only: the glyph text stays the glyph. |
+| `patterns` | Optional. Agreed glyph sequences that stand for a rune stream. |
+
+## Patterns
+
+A pattern is a glyph sequence that stands for a whole rune stream:
+
+```json
+{"glyphs": "👁✅", "means": "look at it, then check it",
+ "stream": "[REFLECT:subject=build:question=green]\n[VERIFY:claim=green:evidence0=tests]"}
+```
+
+A line that is exactly a pattern, after trimming and ignoring U+FE0F (so
+`👁✅` and `👁️✅️` are the same), expands to its stream in `unglyph`, `check`,
+`explain`, `glyphs`, the prompt hook, and the keyboard's decode. Other lines
+pass through untouched. Without the agreement the pattern means nothing: it
+stays text, like a glyph without its font.
+
+A pattern is checked when the agreement loads, and every failure is an error:
+
+- `glyphs` is a valid glyph sequence: no whitespace, no `:` `[` `]` `=`, at
+  most 32 bytes;
+- the same pattern (U+FE0F ignored) appears twice;
+- the pattern is already an intent's glyph in force: a line would mean two things;
+- `means` is one line;
+- `stream` parses and lints clean under the agreement's grammar.
+
+## Pictures
+
+`pictures` gives an intent's key a drawing:
+
+```json
+"pictures": {"SEARCH": "glyphs/glyphs/search.svg"}
+```
+
+The path is relative to the agreement file and must be `.svg`, `.png` or
+`.gif`; the intent must exist under the agreement, and the CLI checks the
+file exists. It must stay inside the agreement's folder: a URL with a scheme
+(`https:`, `data:`), a leading `/` or `\`, a `..` segment or a backslash is
+refused, so opening an agreement never fetches from another host. It is display only: the glyph text is still what is copied, and
+`alt` is the glyph. A GIF animates where the renderer allows it. The
+[runes-glyphs](../agreements/runes-glyphs.json) agreement uses this for its
+11 core intents.
 
 ## Using one
 
@@ -69,7 +118,10 @@ your own file. Under an agreement the keys, the tape and the copied glyph form
 all use its glyphs; the choice is kept across reloads, and *None* (or *Remove
 packs*) goes back to the standard glyphs. In a file loaded from disk, pack paths
 resolve against the site's `agreements/` folder, so `"../packs/cafe.json"` finds
-a shipped pack; a pack can also be written inline, as the object itself.
+a shipped pack; a pack can also be written inline, as the object itself. Picture
+paths resolve the same way, and the keys and tape rows show the `<img>` with the
+glyph as `alt`. An agreement with `patterns` lists them under the picker: tap
+one to insert its stream, or type one into **Decode a pattern** to read it.
 
 ## Envelopes
 
