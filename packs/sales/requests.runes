@@ -1,0 +1,14 @@
+# Period revenue, whole shop
+[REVENUE:start=2026-01-01:end=2026-11-30]
+# One region and channel
+[REVENUE:start=2026-06-01:end=2026-08-31:region=EUR:channel=APP]
+# Top products by net sales
+[TOPSELL:start=2026-01-01:end=2026-11-30:by=product:metric=sales:limit=5]
+# Sales by region
+[TOPSELL:start=2026-01-01:end=2026-11-30:by=region:metric=sales:limit=4]
+# Returns by channel
+[TOPSELL:start=2026-01-01:end=2026-11-30:by=channel:metric=returns:limit=3]
+# Month-on-month trend
+[TREND:months=6]
+# Email a report: named, never run
+[SENDREPORT:report=revenue:start=2026-11-01:end=2026-11-30:to=owner]
