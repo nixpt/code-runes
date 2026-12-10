@@ -1,0 +1,204 @@
+{
+  "flights": [
+    {
+      "flight": "XTR101",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-15",
+      "leaves": "0640",
+      "arrives": "1505",
+      "stops": 0,
+      "minutes": 325,
+      "price": 189.50,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 4
+    },
+    {
+      "flight": "XTR203",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-15",
+      "leaves": "0715",
+      "arrives": "1710",
+      "stops": 1,
+      "minutes": 415,
+      "price": 129.50,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 9
+    },
+    {
+      "flight": "XTR305",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-15",
+      "leaves": "1230",
+      "arrives": "2045",
+      "stops": 0,
+      "minutes": 315,
+      "price": 219,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 2
+    },
+    {
+      "flight": "XTR407",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-15",
+      "leaves": "0900",
+      "arrives": "1730",
+      "stops": 0,
+      "minutes": 330,
+      "price": 499,
+      "currency": "USD",
+      "cabin": "business",
+      "seats": 2
+    },
+    {
+      "flight": "XTR102",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-16",
+      "leaves": "0800",
+      "arrives": "1625",
+      "stops": 0,
+      "minutes": 325,
+      "price": 159,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 5
+    },
+    {
+      "flight": "XTR204",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-16",
+      "leaves": "0615",
+      "arrives": "1640",
+      "stops": 1,
+      "minutes": 445,
+      "price": 109,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 7
+    },
+    {
+      "flight": "XTR306",
+      "from": "SAN",
+      "to": "JFK",
+      "depart": "2027-01-17",
+      "leaves": "1345",
+      "arrives": "2200",
+      "stops": 0,
+      "minutes": 315,
+      "price": 249,
+      "currency": "USD",
+      "cabin": "economy",
+      "seats": 3
+    }
+  ],
+  "hotels": [
+    {
+      "name": "Midtown Sample Inn",
+      "city": "New York",
+      "area": "Midtown",
+      "price": 175,
+      "currency": "USD",
+      "stars": 3,
+      "rating": 4,
+      "max_guests": 4,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 600,
+      "places": {
+        "Times Square": 450,
+        "Central Park": 1800
+      }
+    },
+    {
+      "name": "Harbor Sample Hotel",
+      "city": "New York",
+      "area": "Downtown",
+      "price": 140,
+      "currency": "USD",
+      "stars": 2,
+      "rating": 3,
+      "max_guests": 2,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 5500,
+      "places": {
+        "Times Square": 1200,
+        "Central Park": 2500
+      }
+    },
+    {
+      "name": "Garden Sample House",
+      "city": "New York",
+      "area": "Upper West Side",
+      "price": 220,
+      "currency": "USD",
+      "stars": 4,
+      "rating": 5,
+      "max_guests": 4,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 3500,
+      "places": {
+        "Times Square": 2100,
+        "Central Park": 400
+      }
+    },
+    {
+      "name": "Times Sample Lodge",
+      "city": "New York",
+      "area": "Midtown",
+      "price": 260,
+      "currency": "USD",
+      "stars": 4,
+      "rating": 5,
+      "max_guests": 6,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 800,
+      "places": {
+        "Times Square": 100,
+        "Central Park": 1700
+      }
+    },
+    {
+      "name": "Bay Sample Stay",
+      "city": "San Diego",
+      "area": "Waterfront",
+      "price": 130,
+      "currency": "USD",
+      "stars": 3,
+      "rating": 4,
+      "max_guests": 4,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 700,
+      "places": {
+        "Harbor": 300
+      }
+    },
+    {
+      "name": "Old Town Sample Rooms",
+      "city": "San Diego",
+      "area": "Old Town",
+      "price": 105,
+      "currency": "USD",
+      "stars": 2,
+      "rating": 3,
+      "max_guests": 2,
+      "available_from": "2027-01-01",
+      "available_to": "2027-12-31",
+      "center_distance": 4500,
+      "places": {
+        "Harbor": 1800
+      }
+    }
+  ]
+}

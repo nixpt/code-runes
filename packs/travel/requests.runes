@@ -1,0 +1,5 @@
+# Cheapest sample fares for one adult, then sample nightly hotel prices.
+[FLIGHTS:from=SAN:to=JFK:depart=2027-01-15:sort=price]
+[HOTELS:city=New York:checkin=2027-01-15:checkout=2027-01-18:guests=2:max_price=USD250:sort=price:near=Times Square]
+# Named only; the tool must never book this synthetic offer.
+[BOOK:offer=XTR101:traveller0=Sample Traveller]

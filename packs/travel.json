@@ -24,7 +24,7 @@
       "name": "FARE",
       "glyph": "🎫",
       "role": "message",
-      "doc": "Result: one flight offer",
+      "doc": "Result: one flight offer, total price for the requested adults",
       "fields": [
         { "field": "one", "name": "flight", "required": true, "kind": { "kind": "code", "min": 3, "max": 8 } },
         { "field": "one", "name": "from", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
@@ -34,7 +34,7 @@
         { "field": "one", "name": "arrives", "kind": "time" },
         { "field": "one", "name": "stops", "kind": { "kind": "int_range", "min": 0, "max": 3 } },
         { "field": "one", "name": "price", "required": true, "kind": "money" },
-        { "field": "one", "name": "source", "kind": "any" }
+        { "field": "one", "name": "source", "required": true, "kind": "any" }
       ]
     },
     {
@@ -62,7 +62,7 @@
         { "field": "one", "name": "price", "required": true, "kind": "money" },
         { "field": "one", "name": "stars", "kind": { "kind": "int_range", "min": 1, "max": 5 } },
         { "field": "one", "name": "area" },
-        { "field": "one", "name": "source" }
+        { "field": "one", "name": "source", "required": true }
       ]
     },
     {
