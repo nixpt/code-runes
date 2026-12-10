@@ -13,6 +13,22 @@ cannot do, so you can decide where to run it.
 - The server writes no files, starts no processes and opens no network
   connections. It speaks MCP over stdin and stdout only.
 
+## Translation (`translate` and the prompt hook)
+
+These are separate from the MCP server and off by default.
+
+- They run exactly one program: the command line in `CODE_RUNES_TRANSLATOR`,
+  through `sh -c`, with the prompt on stdin. The user sets it; code-runes
+  never chooses or downloads a model.
+- What goes to that command is the grammar, the conventions, six fixed
+  examples, the user's message and, for a short reply, the last question
+  from the Claude Code transcript. Nothing else from the project.
+- The reply is only parsed and checked. Runes in it are never executed, by
+  `translate` or by the hook.
+- The hook prints context and always exits 0. If the command fails, hangs
+  past `CODE_RUNES_TRANSLATOR_TIMEOUT` (default 12 s, killed after) or
+  returns no valid runes, the message goes through unchanged.
+
 ## What it can read
 
 - Every path is resolved inside the working root (`--root`, default the

@@ -210,8 +210,38 @@ form, with each intent's glyph in place of its name (`[📍️:symbol=parse_line
 layer: models read the ASCII stream, which is also a few tokens shorter
 ([docs/GRAMMAR.md](docs/GRAMMAR.md#glyph-form)).
 
-The other direction, English to runes, is being measured against the test
-set in [eval/translate](eval/translate/README.md) before a translator ships.
+## English to runes
+
+code-runes has no model of its own. `code-runes translate` builds a prompt
+from the grammar, pipes it to a model command you choose, checks the reply
+with the grammar, retries once with the checker's error, and falls back to
+an `ASK` rune carrying your words, so the result is always a valid stream:
+
+```text
+$ export CODE_RUNES_TRANSLATOR='claude -p --model haiku'   # reads stdin, prints the reply
+$ code-runes translate "merge 224 and 225, then gate the result"
+[EXECUTE:task=merge_224_and_225:async=false]
+[TEST:runner=make:target0=gate]
+```
+
+`--context "Merge PR #3?"` gives a short reply such as "yes" its question;
+`--json` reports attempts and whether the fallback was used.
+
+**Claude Code hook.** The plugin registers `code-runes hook prompt` for
+`UserPromptSubmit`. It is off until `CODE_RUNES_TRANSLATOR` is set in the
+environment Claude Code runs in. Then each message you send gets its rune
+translation and plain-English reading added to the model's context, beside
+your words (which take precedence). Slash commands, `!` shell lines and
+messages over 4,000 characters are skipped; runes you type yourself are
+explained without a model call; a short reply is read as the answer to the
+last question in the transcript. The hook never blocks a message. Each
+model call is limited to `CODE_RUNES_TRANSLATOR_TIMEOUT` seconds (default
+12), and the hook to 30 s.
+
+How well this works was measured on 55 requests before it shipped: Claude
+Haiku 5.5 with one retry passed 50 (38 of 40 short human requests); keyword
+rules passed 13 ([eval/translate/RESULTS.md](eval/translate/RESULTS.md)). A
+call through a full agent CLI took about 7 s; a direct API call is faster.
 
 ## Envelopes
 
@@ -295,6 +325,8 @@ code-runes glyphs [--full] [STREAM|-]                    glyph line, or the stre
 code-runes unglyph [STREAM|-]                            glyph form -> ASCII stream
 code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
 code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
+code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
+code-runes hook prompt                                   Claude Code UserPromptSubmit hook (opt-in)
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 ```
 
@@ -307,7 +339,9 @@ CAISON documents (orders with a `runes` array, and the optional
   `..`, absolute paths and symlinks that leave the root are refused.
 - Hidden files and directories and `target`, `node_modules`, `dist`, `build`,
   `__pycache__` are skipped; files over 2 MiB and non-UTF-8 files are skipped.
-- No network, no writes, no processes.
+- No network, no writes, no processes. (`code-runes translate` and the
+  prompt hook run the model command you set in `CODE_RUNES_TRANSLATOR`;
+  the MCP server never does.)
 
 More in [docs/SECURITY.md](docs/SECURITY.md).
 

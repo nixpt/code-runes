@@ -21,6 +21,8 @@ usage:
   code-runes unglyph [STREAM|-]                            glyph form -> ASCII compact stream
   code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
   code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
+  code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
+  code-runes hook prompt                                   Claude Code UserPromptSubmit hook (opt-in)
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
@@ -71,6 +73,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut cfg_file = None;
     let mut json = false;
     let mut full = false;
+    let mut context = None;
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -78,6 +81,7 @@ fn real_main() -> Result<ExitCode, String> {
             "--config" => cfg_file = Some(args.next().ok_or("--config needs a value")?),
             "--json" => json = true,
             "--full" => full = true,
+            "--context" => context = Some(args.next().ok_or("--context needs a value")?),
             _ => rest.push(a),
         }
     }
@@ -253,6 +257,58 @@ fn real_main() -> Result<ExitCode, String> {
             } else {
                 ExitCode::SUCCESS
             })
+        }
+        "translate" => {
+            let g = Grammar::core_and_code();
+            let cmd = std::env::var("CODE_RUNES_TRANSLATOR")
+                .ok()
+                .filter(|c| !c.trim().is_empty())
+                .ok_or("set CODE_RUNES_TRANSLATOR to a command that reads a prompt on stdin and prints the reply, e.g. 'claude -p --model haiku'")?;
+            let request = input(one)?;
+            let mut t = code_runes::translate::Translator::new(cmd);
+            if let Some(s) = std::env::var("CODE_RUNES_TRANSLATOR_TIMEOUT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+            {
+                t.timeout = std::time::Duration::from_secs(s);
+            }
+            let tr = t.translate(&g, request.trim(), context.as_deref());
+            if json {
+                let v = serde_json::json!({"runes": tr.runes, "attempts": tr.attempts, "fallback": tr.fallback, "note": tr.note});
+                println!("{v}");
+            } else {
+                println!("{}", tr.runes);
+                if let Some(n) = &tr.note {
+                    eprintln!("code-runes: {n}");
+                }
+            }
+            Ok(if tr.fallback {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            })
+        }
+        "hook" => {
+            // Never fail a hook: the user's message must always go through.
+            if one.as_deref() != Some("prompt") {
+                return Err("usage: code-runes hook prompt".into());
+            }
+            let mut stdin = String::new();
+            let _ = std::io::stdin().read_to_string(&mut stdin);
+            let secs = std::env::var("CODE_RUNES_TRANSLATOR_TIMEOUT")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(12);
+            let cmd = std::env::var("CODE_RUNES_TRANSLATOR").ok();
+            if let Some(out) = code_runes::hook::respond(
+                &Grammar::core_and_code(),
+                &stdin,
+                cmd.as_deref(),
+                std::time::Duration::from_secs(secs),
+            ) {
+                println!("{out}");
+            }
+            Ok(ExitCode::SUCCESS)
         }
         "mcp" => {
             let cfg = config(root, cfg_file)?;

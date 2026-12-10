@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "code-runes hook prompt",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
