@@ -5,6 +5,8 @@ import { Runes } from "./runes.js";
 
 {
   const STORE = "rune-keyboard-v1";
+  const PACKS = "rune-keyboard-packs-v1";
+  const GROUP_TITLES = { core: "Core intents", code: "Code pack" };
   const GRAMMAR_CORE_AND_CODE = 2;
   const GESTURES = [
     { g: "👍", name: "yes", doc: "Yes: answers your last question" },
@@ -64,7 +66,7 @@ import { Runes } from "./runes.js";
     }
     return s + "]";
   }
-  const glyphOf = (row) => row.gesture || byName.get(row.intent).it.glyph;
+  const glyphOf = (row) => row.gesture || byName.get(row.intent).it.glyph || row.intent;
   const glyphForm = (row) => row.gesture ? row.gesture : "[" + glyphOf(row) + line(row).slice(1 + row.intent.length);
   const check = (text) => (runes && text.trim() ? runes.check(text) : null);
 
@@ -98,12 +100,13 @@ import { Runes } from "./runes.js";
   function renderKeys() {
     $("k-gesture").innerHTML = GESTURES.map((g) =>
       `<button type="button" class="key gesture" data-gesture="${esc(g.g)}" title="${esc(g.doc)}" aria-label="${esc(g.name + ": " + g.doc)}"><span class="g">${esc(g.g)}</span><span class="n">${esc(g.name)}</span></button>`).join("");
-    for (const pack of spec.packs) {
-      const host = $("k-" + pack.name);
-      if (!host) continue;
-      host.innerHTML = pack.intents.map((it) =>
-        `<button type="button" class="key ${pack.name === "code" ? "code" : ""}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}"><span class="g">${esc(it.glyph)}</span><span class="n">${esc(it.name)}</span></button>`).join("");
-    }
+    $("groups").innerHTML = spec.packs.map((pack) => {
+      const cls = pack.name === "core" ? "" : pack.name === "code" ? "code" : "pack";
+      const title = GROUP_TITLES[pack.name] || `${pack.name[0].toUpperCase()}${pack.name.slice(1)} pack`;
+      const keys = pack.intents.map((it) =>
+        `<button type="button" class="key ${cls}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}"><span class="g">${esc(it.glyph || it.name[0])}</span><span class="n">${esc(it.name)}</span></button>`).join("");
+      return `<div class="group"><h3>${esc(title)}</h3><div class="keys">${keys}</div></div>`;
+    }).join("");
   }
 
   function renderTape() {
@@ -146,6 +149,10 @@ import { Runes } from "./runes.js";
     if (k.kind === "path") return "a path";
     if (k.kind === "span") return "file or file#from-to";
     if (k.kind === "int_range") return `${k.min} to ${k.max}`;
+    if (k.kind === "date") return "YYYY-MM-DD";
+    if (k.kind === "time") return "HHMM, 24-hour";
+    if (k.kind === "money") return "like USD129.50";
+    if (k.kind === "code") return k.min === k.max ? `${k.min} capital letters or digits` : `${k.min} to ${k.max} capital letters or digits`;
     return "";
   }
 
@@ -321,6 +328,64 @@ import { Runes } from "./runes.js";
   });
   $("clear").addEventListener("click", () => { draft = null; editing = -1; commit([]); renderEditor(); });
 
+  // ---------------------------------------------------------------- packs
+
+  let packTexts = [];
+  function savedPacks() {
+    try { return JSON.parse(localStorage.getItem(PACKS) || "[]"); } catch { return []; }
+  }
+  function indexSpec() {
+    byName.clear();
+    for (const pack of spec.packs) for (const it of pack.intents) byName.set(it.name, { it, pack });
+  }
+  // Add one pack's JSON text; returns an error message or "".
+  function addPack(text) {
+    if (!runes) return "The grammar engine isn't loaded, so packs can't be added here.";
+    const r = runes.addPack(text);
+    if (!r.ok) return r.error;
+    spec = runes.spec();
+    indexSpec();
+    packTexts.push(text);
+    try { localStorage.setItem(PACKS, JSON.stringify(packTexts)); } catch { /* private mode */ }
+    return "";
+  }
+  function afterPacks(msg) {
+    renderKeys();
+    renderTape();
+    renderEditor();
+    const names = spec.packs.map((p) => p.name).filter((n) => n !== "core" && n !== "code");
+    $("pk-reset").hidden = !names.length;
+    $("pk-travel").hidden = names.includes("travel");
+    $("pk-status").textContent = msg || (names.length ? `Loaded: ${names.join(", ")}.` : $("pk-status").textContent);
+  }
+  $("packfile").addEventListener("change", async () => {
+    const f = $("packfile").files[0];
+    if (!f) return;
+    const err = addPack(await f.text());
+    $("packfile").value = "";
+    afterPacks(err ? `${f.name}: ${err}` : "");
+  });
+  $("pk-travel").addEventListener("click", async () => {
+    try {
+      const r = await fetch("packs/travel.json");
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const err = addPack(await r.text());
+      afterPacks(err ? `travel.json: ${err}` : "");
+    } catch (e) {
+      afterPacks(`Couldn't fetch the travel pack: ${e.message}`);
+    }
+  });
+  $("pk-reset").addEventListener("click", () => {
+    packTexts = [];
+    try { localStorage.removeItem(PACKS); } catch { /* ignore */ }
+    runes.setGrammar(GRAMMAR_CORE_AND_CODE);
+    spec = runes.spec();
+    indexSpec();
+    draft = null; editing = -1;
+    commit(tape.filter((r) => r.gesture || byName.has(r.intent)));
+    afterPacks("Packs removed.");
+  });
+
   // ---------------------------------------------------------------- boot
 
   async function boot() {
@@ -339,8 +404,9 @@ import { Runes } from "./runes.js";
         return;
       }
     }
-    for (const pack of spec.packs) for (const it of pack.intents) byName.set(it.name, { it, pack });
-    renderKeys();
+    indexSpec();
+    if (runes) for (const t of savedPacks()) addPack(t);
+    afterPacks("");
     if (!load()) { tape = EXAMPLE.map((r) => JSON.parse(JSON.stringify(r))); example = true; }
     renderTape();
     renderEditor();

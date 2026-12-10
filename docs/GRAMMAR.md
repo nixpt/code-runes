@@ -123,6 +123,15 @@ zeros). These checks run on the wire form, before percent-decoding.
 | enum | one word from a closed set |
 | path | a path relative to the working root; no `..`, not absolute |
 | span | `path` or `path#START-END`, 1-based inclusive lines |
+| date | a real calendar date, `YYYY-MM-DD` (no February 30) |
+| time | 24-hour `HHMM` (no colon: `:` separates fields) |
+| money | ISO currency then amount, up to two decimals: `USD129.50` |
+| code | capital letters and digits, a set length range: `SAN`, `AB12C` |
+
+In a typed pack the grammar enforces bool, int range, enum, date, time,
+money and code, and the FSM admits a prefix only if some valid value
+still starts with it (tested exhaustively for date and time). Packs
+beyond core and code come from JSON files; see [PACKS.md](PACKS.md).
 
 ## The FSM
 

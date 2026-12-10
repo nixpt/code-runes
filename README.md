@@ -28,10 +28,11 @@ name the site or targets; the agent does the work with its own audited tools.
 ```
 crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
 crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
-plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes)
+plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes, writing-runes)
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
+packs/                domain packs as JSON (travel), each with example lines
 examples/             rune streams, envelopes, a CAISON order, a CAISON config and task JSONL
 eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement
@@ -44,6 +45,7 @@ site/                 the web page: a rune playground, and a small model writing
 
 - [docs/GRAMMAR.md](docs/GRAMMAR.md): the wire format, packs, value kinds, the FSM
 - [docs/CODE-PACK.md](docs/CODE-PACK.md): every coding rune, its output, the config file
+- [docs/PACKS.md](docs/PACKS.md): write a domain pack: your own runes, as a JSON file
 - [docs/PLUGINS.md](docs/PLUGINS.md): Claude Code, opencode and other MCP clients
 - [docs/SECURITY.md](docs/SECURITY.md): what the server can and cannot read
 - [docs/RELEASING.md](docs/RELEASING.md): how releases reach crates.io
@@ -89,6 +91,26 @@ to read or write. Glyph lines are an optional rendering for people.
 `WORK` and `REPORT` carry one fact per field (`commit=3f2a9c1`,
 `tests=41_passed`, `gate=green`) so another agent can read them by key.
 
+### Domain packs
+
+Any field can add its own runes as a JSON file, with no code:
+`--pack FILE` on any command, or `CODE_RUNES_PACKS=a.json:b.json` for
+every run, the hook and the MCP server. Every tool then serves the pack's
+runes, because every tool reads the one table. That includes the checker,
+the automaton that confines a model, lint, `explain`, glyphs, `translate`
+and the keyboard. Packs add typed fields for everyday values (`date`,
+`time`, `money`, `code`, and choice lists read from a file) and can describe
+results as well as requests:
+
+```text
+$ code-runes explain --pack packs/travel.json <<< '[FLIGHTS:from=SAN:to=JFK:sort=price]'
+Find flights between two airports; without depart, the cheapest days: from SAN, to JFK, sort price.
+$ code-runes check --pack packs/travel.json <<< '[FLIGHTS:from=SAN:to=JFK:depart=2027-02-30]'
+1: error: value of depart: want a real date, YYYY-MM-DD
+```
+
+[docs/PACKS.md](docs/PACKS.md) is the authoring guide.
+
 ## The grammar engine
 
 `rune-grammar` is table-driven. A `Pack` is a static table of `IntentSpec`s;
@@ -127,7 +149,7 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 ## In-browser demo
 
 Live at **<https://nixpt.github.io/code-runes/>**. The playground at the top
-checks rune lines as you type with the 121 KB grammar module and lists every
+checks rune lines as you type with the 284 KB grammar module (96 KB gzipped) and lists every
 code-pack rune with its fields; it downloads no model. Below it,
 SmolLM2-360M-Instruct (the default; 367 MB download) or SmolLM2-135M-Instruct (the light option; 139 MB) turns a
 coding request into a rune stream, running entirely in the browser on the
@@ -323,10 +345,15 @@ code-runes --help
 
 (`/plugin marketplace add /path/to/code-runes` works with a local checkout.)
 
-The plugin starts `code-runes mcp` in the project directory and adds two
-skills: `code-runes` (batching lookups through the server) and
-`speaking-runes` (how an agent writes, reads and economises runes when an
-order says to talk in runes). Without the plugin system:
+The plugin starts `code-runes mcp` in the project directory and adds three
+skills:
+- `code-runes`: batching lookups through the server;
+- `speaking-runes`: how an agent writes, reads and economises runes when an
+  order says to talk in runes;
+- `writing-runes`: how to make new runes for a field of work, as a domain
+  pack with examples and a tool.
+
+Without the plugin system:
 
 ```sh
 claude mcp add code-runes -- code-runes mcp
@@ -360,6 +387,8 @@ code-runes envelope [FILE|-]                             check JSON Lines envelo
 code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
 code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+
+--pack FILE (any command, repeatable) adds a domain pack; so does CODE_RUNES_PACKS
 ```
 
 CAISON documents (orders with a `runes` array, and the optional

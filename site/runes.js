@@ -45,6 +45,12 @@ export class Runes {
     return this.readOut(this.x.cr_spec());
   }
 
+  // Add a domain pack (its JSON text) to the current grammar.
+  // Returns { ok: true, pack } or { ok: false, error }.
+  addPack(json) {
+    return this.withBytes(this.enc.encode(json), (p, n) => this.readOut(this.x.cr_add_pack(p, n)));
+  }
+
   check(text) {
     return this.withBytes(this.enc.encode(text), (p, n) => this.readOut(this.x.cr_check(p, n)));
   }

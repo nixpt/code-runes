@@ -237,7 +237,7 @@ pub fn parse_line(g: &Grammar, line: &str) -> Result<Op, ParseError> {
         if pack.typed && !kind.value_ok(v) {
             return Err(ParseError::BadValue {
                 key: k.to_string(),
-                reason: "not a value of this field's type",
+                reason: kind_hint(kind),
             });
         }
         params.push((k.to_string(), v.to_string()));
@@ -483,6 +483,20 @@ pub struct Lint {
     pub message: String,
 }
 
+/// What a typed field wants, for a parse error.
+fn kind_hint(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Bool => "want true or false",
+        Kind::IntRange { .. } => "want an integer in the field's range",
+        Kind::Enum { .. } => "want one of the field's listed values",
+        Kind::Date => "want a real date, YYYY-MM-DD",
+        Kind::Time => "want a 24-hour time, HHMM",
+        Kind::Money => "want a currency and amount, like USD129.50",
+        Kind::Code { .. } => "want a code of capital letters and digits, of the field's length",
+        _ => "not a value of this field's type",
+    }
+}
+
 fn lint_at(key: &str, message: impl Into<String>) -> Lint {
     Lint {
         key: Some(key.to_string()),
@@ -514,6 +528,12 @@ fn check_kind(kind: Kind, v: &str) -> Result<(), String> {
         Kind::Bool => Err("want true or false".into()),
         Kind::IntRange { min, max } => Err(format!("want an integer in {min}..={max}")),
         Kind::Enum { values } => Err(format!("want one of {}", values.join("|"))),
+        Kind::Date => Err("want a date, YYYY-MM-DD".into()),
+        Kind::Time => Err("want a 24-hour time, HHMM".into()),
+        Kind::Money => Err("want an amount with its currency, like USD129.50".into()),
+        Kind::Code { min, max } => Err(format!(
+            "want a code of {min} to {max} capital letters or digits"
+        )),
     }
 }
 

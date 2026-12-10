@@ -26,4 +26,7 @@ else
   cp "$here/third_party/onnxruntime-web.LICENSE" "$here/vendor/onnxruntime-web.LICENSE"
 fi
 cp "$root/docs/demo-prompts.txt" "$root/examples/tasks.jsonl" "$here/"
+# Domain packs the keyboard can load (generated copies of ../packs).
+mkdir -p "$here/packs"
+cp "$root"/packs/*.json "$here/packs/"
 ls -l "$here/pkg" "$here/vendor"

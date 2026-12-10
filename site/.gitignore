@@ -4,3 +4,4 @@ vendor/
 results/
 demo-prompts.txt
 tasks.jsonl
+packs/

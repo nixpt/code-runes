@@ -98,6 +98,32 @@ try {
   await press("#undo");
   expect((await copyText()).split("\n").length === 2, "undo after gesture", await copyText());
 
+  // A domain pack: load travel, build a flight search, a bad date is caught.
+  await press("#pk-travel");
+  await page.waitForFunction(() => document.querySelector('.key[data-intent="FLIGHTS"]'));
+  const groups = await page.$$eval(".group h3", (hs) => hs.map((h) => h.textContent));
+  expect(groups.includes("Travel pack"), "travel pack adds its own key group", groups);
+  await press('.key[data-intent="FLIGHTS"]');
+  await page.type("#f-from", "SAN");
+  await page.type("#f-to", "JFK");
+  await press('[data-chip="sort"][data-v="price"]');
+  const fl = await page.$eval("#ed-preview code", (c) => c.textContent);
+  expect(fl === "[FLIGHTS:from=SAN:to=JFK:sort=price]", "flight search line", fl);
+  await page.type("#f-depart", "2027-02-30");
+  const bd = await page.$eval("#ed-preview .msg", (m) => m.textContent);
+  expect(/YYYY-MM-DD/.test(bd) && (await page.$eval("#ed-add", (b) => b.disabled)), "February 30 is refused", bd);
+  await page.$eval("#f-depart", (i) => (i.value = ""));
+  await page.type("#f-depart", "2027-01-15");
+  await press("#ed-add");
+  const last = (await copyText()).split("\n").pop();
+  expect(last === "[FLIGHTS:from=SAN:to=JFK:depart=2027-01-15:sort=price]", "flight line added", last);
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.waitForFunction(() => document.querySelector('.key[data-intent="FLIGHTS"]'));
+  expect((await copyText()).includes("[FLIGHTS:"), "pack and its lines kept across reload", await copyText());
+  await press("#pk-reset");
+  const after = await page.$$eval('.key[data-intent="FLIGHTS"]', (k) => k.length);
+  expect(after === 0 && !(await copyText()).includes("FLIGHTS"), "removing packs drops their keys and lines", await copyText());
+
   // The stream survives a reload.
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForFunction(() => document.querySelectorAll(".key[data-intent]").length > 0);
@@ -109,7 +135,9 @@ try {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(over <= 0, `no overflow at ${width}px`, over);
     if (shots && width === 400) {
-      await press('.key[data-intent="PLAN"]');
+      await press("#pk-travel");
+      await page.waitForFunction(() => document.querySelector('.key[data-intent="FLIGHTS"]'));
+      await press('.key[data-intent="FLIGHTS"]');
       await page.screenshot({ path: `${shots}/keyboard-phone.png`, fullPage: true });
     }
   }

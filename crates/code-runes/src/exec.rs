@@ -86,7 +86,7 @@ impl Status {
 
 /// Run every line of a rune stream.
 pub fn run_stream(cfg: &Config, text: &str) -> Vec<OpResult> {
-    let g = Grammar::core_and_code();
+    let g = crate::packs::grammar();
     parse_stream(&g, text)
         .into_iter()
         .map(|(line, parsed)| {
@@ -175,6 +175,12 @@ fn run_op(cfg: &Config, g: &Grammar, op: &Op) -> (Status, String) {
             num("max", cfg.max_list),
         ),
         (Role::Read, "OUTLINE") => Ok(outline(cfg, &list("path"))),
+        (Role::Write, name) if name != "EDIT" => {
+            return (
+                Status::NotRun,
+                format!("write: {name} is not executed from a rune; a person or an audited tool carries it out.\n"),
+            )
+        }
         (Role::Write, _) => {
             return (
                 Status::NotRun,
@@ -183,6 +189,12 @@ fn run_op(cfg: &Config, g: &Grammar, op: &Op) -> (Status, String) {
                     v("span").unwrap_or_default(),
                     v("action").unwrap_or_default()
                 ),
+            )
+        }
+        (Role::Shell, name) if name != "TEST" => {
+            return (
+                Status::NotRun,
+                format!("shell: {name} is not executed from a rune; run it with your own audited tool.\n"),
             )
         }
         (Role::Shell, _) => {

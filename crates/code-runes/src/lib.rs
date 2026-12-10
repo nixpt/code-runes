@@ -16,6 +16,7 @@ pub mod caison_io;
 pub mod exec;
 pub mod hook;
 pub mod mcp;
+pub mod packs;
 pub mod translate;
 
 pub use exec::{render, run_stream, Config, OpResult, Status};

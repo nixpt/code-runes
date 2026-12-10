@@ -1,0 +1,9 @@
+# Requests
+[FLIGHTS:from=SAN:to=JFK:sort=price]
+[FLIGHTS:from=SAN:to=JFK:depart=2027-01-15:adults=2:cabin=economy:max_stops=1:max_price=USD300]
+[HOTELS:city=New York:checkin=2027-01-15:checkout=2027-01-18:guests=2:sort=price:near=Times Square]
+# Results
+[FARE:flight=AA1234:from=SAN:to=JFK:depart=2027-01-15:leaves=0640:arrives=1502:stops=0:price=USD129.50:source=example]
+[STAY:name=Hotel Example:price=USD189:stars=3:area=Midtown:source=example]
+# A booking is named, never run: a person confirms it.
+[BOOK:offer=AA1234:traveller0=A Traveller]

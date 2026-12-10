@@ -37,6 +37,7 @@ pub mod envelope;
 pub mod explain;
 pub mod fsm;
 pub mod glyphs;
+pub mod packfile;
 pub mod spec;
 
 pub use codec::{
@@ -48,6 +49,7 @@ pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
 pub use glyphs::{expand_typed, from_glyphs, to_glyphs, typed_glyph};
+pub use packfile::{load_pack, load_pack_value, PackError};
 pub use spec::{
     Field, IntentSpec, Kind, Pack, Role, ValueClass, CODE, CODE_TOKEN_MAX, CORE, MAX_PARAMS,
 };
@@ -84,6 +86,27 @@ impl Grammar {
     /// A grammar over any static set of packs.
     pub fn new(packs: &'static [&'static Pack]) -> Self {
         Grammar { packs }
+    }
+
+    /// This grammar plus `extra` packs (from [`load_pack`]), after checking
+    /// that pack names, intent names and glyphs stay unique and that no
+    /// intent name is a prefix of another. With no extra packs it returns
+    /// `self` unchanged; otherwise the combined pack list lives for the rest
+    /// of the process, so build each combination once.
+    pub fn with_packs(self, extra: &[&'static Pack]) -> Result<Self, PackError> {
+        if extra.is_empty() {
+            return Ok(self);
+        }
+        let all: Vec<&'static Pack> = self
+            .packs
+            .iter()
+            .copied()
+            .chain(extra.iter().copied())
+            .collect();
+        packfile::check_names(&all)?;
+        Ok(Grammar {
+            packs: Box::leak(all.into_boxed_slice()),
+        })
     }
 
     /// The packs, in lookup order.
