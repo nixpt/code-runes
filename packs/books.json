@@ -1,0 +1,102 @@
+{
+  "name": "books",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "LEDGER",
+      "glyph": "📒",
+      "role": "read",
+      "doc": "Look up the books: account balances, expenses by category for a month, or budget against actual",
+      "fields": [
+        { "field": "one", "name": "view", "required": true, "kind": { "kind": "enum", "values": ["balances", "categories", "budget"] } },
+        { "field": "one", "name": "account", "kind": { "kind": "enum", "values_file": "books/data/accounts.txt" } },
+        { "field": "one", "name": "category", "kind": { "kind": "enum", "values_file": "books/data/categories.txt" } },
+        { "field": "one", "name": "month", "kind": "date" },
+        { "field": "one", "name": "as_of", "kind": "date" }
+      ]
+    },
+    {
+      "name": "TALLY",
+      "glyph": "🗒️",
+      "role": "message",
+      "doc": "Result: one books row: an account balance, a category's spend for a month, or a budget against actual",
+      "fields": [
+        { "field": "one", "name": "view", "required": true, "kind": { "kind": "enum", "values": ["balances", "categories", "budget"] } },
+        { "field": "one", "name": "account", "kind": { "kind": "enum", "values_file": "books/data/accounts.txt" } },
+        { "field": "one", "name": "category", "kind": { "kind": "enum", "values_file": "books/data/categories.txt" } },
+        { "field": "one", "name": "month", "kind": "date" },
+        { "field": "one", "name": "as_of", "kind": "date" },
+        { "field": "one", "name": "amount", "required": true, "kind": "money" },
+        { "field": "one", "name": "budget", "kind": "money" },
+        { "field": "one", "name": "left", "kind": "money" },
+        { "field": "one", "name": "over", "kind": "money" }
+      ]
+    },
+    {
+      "name": "UNPAID",
+      "glyph": "📮",
+      "role": "read",
+      "doc": "List unpaid invoices; with as_of, those still open on that date, and how late they are",
+      "fields": [
+        { "field": "one", "name": "as_of", "kind": "date" },
+        { "field": "one", "name": "customer", "kind": { "kind": "enum", "values_file": "books/data/customers.txt" } },
+        { "field": "one", "name": "overdue_only", "kind": "bool" }
+      ]
+    },
+    {
+      "name": "RECEIVABLE",
+      "glyph": "💵",
+      "role": "message",
+      "doc": "Result: one unpaid invoice, with its due date and amount",
+      "fields": [
+        { "field": "one", "name": "invoice", "required": true, "kind": { "kind": "code", "min": 4, "max": 12 } },
+        { "field": "one", "name": "customer", "required": true, "kind": { "kind": "enum", "values_file": "books/data/customers.txt" } },
+        { "field": "one", "name": "issued", "required": true, "kind": "date" },
+        { "field": "one", "name": "due", "required": true, "kind": "date" },
+        { "field": "one", "name": "amount", "required": true, "kind": "money" },
+        { "field": "one", "name": "days_late", "kind": { "kind": "int_range", "min": 0, "max": 99999 } }
+      ]
+    },
+    {
+      "name": "FXCONVERT",
+      "glyph": "💱",
+      "role": "read",
+      "doc": "Convert an amount to another currency at the fixed sample rate for a date; no live rates",
+      "fields": [
+        { "field": "one", "name": "amount", "required": true, "kind": "money" },
+        { "field": "one", "name": "to", "required": true, "kind": { "kind": "enum", "values": ["USD", "EUR", "GBP", "CAD"] } },
+        { "field": "one", "name": "on", "kind": "date" }
+      ]
+    },
+    {
+      "name": "EXCHANGE",
+      "glyph": "💹",
+      "role": "message",
+      "doc": "Result: an amount converted at a rate from the pack's own sample table",
+      "fields": [
+        { "field": "one", "name": "from", "required": true, "kind": "money" },
+        { "field": "one", "name": "to", "required": true, "kind": "money" },
+        { "field": "one", "name": "on", "required": true, "kind": "date" },
+        { "field": "one", "name": "source", "required": true, "kind": { "kind": "enum", "values": ["sample table"] } }
+      ]
+    },
+    {
+      "name": "POSTING",
+      "glyph": "✍️",
+      "role": "write",
+      "doc": "Record a payment or an expense, or send an invoice; never run from a rune, a person carries it out",
+      "fields": [
+        { "field": "one", "name": "kind", "required": true, "kind": { "kind": "enum", "values": ["payment", "expense", "invoice"] } },
+        { "field": "one", "name": "account", "kind": { "kind": "enum", "values_file": "books/data/accounts.txt" } },
+        { "field": "one", "name": "category", "kind": { "kind": "enum", "values_file": "books/data/categories.txt" } },
+        { "field": "one", "name": "invoice", "kind": { "kind": "code", "min": 4, "max": 12 } },
+        { "field": "one", "name": "customer", "kind": { "kind": "enum", "values_file": "books/data/customers.txt" } },
+        { "field": "one", "name": "amount", "required": true, "kind": "money" },
+        { "field": "one", "name": "on", "kind": "date" },
+        { "field": "one", "name": "due", "kind": "date" },
+        { "field": "one", "name": "memo", "kind": "any" }
+      ]
+    }
+  ]
+}

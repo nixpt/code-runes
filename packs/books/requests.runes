@@ -1,0 +1,17 @@
+# Requests the tool answers, one rune per line.
+[LEDGER:view=balances]
+[LEDGER:view=balances:account=checking:as_of=2026-11-30]
+[LEDGER:view=categories:month=2026-11-01]
+[LEDGER:view=categories:category=supplies:month=2026-09-01]
+[LEDGER:view=budget:month=2026-11-01]
+[LEDGER:view=budget:category=utilities:month=2026-09-01]
+[UNPAID]
+[UNPAID:as_of=2026-11-15]
+[UNPAID:as_of=2026-12-10:overdue_only=true]
+[UNPAID:as_of=2026-12-10:customer=Example Bakery]
+[FXCONVERT:amount=USD250:to=EUR]
+[FXCONVERT:amount=EUR1200:to=GBP:on=2026-10-15]
+# A posting is named, never run: a person carries it out.
+[POSTING:kind=payment:account=checking:invoice=INV2614:amount=USD1875:on=2026-12-11]
+[POSTING:kind=expense:account=petty cash:category=supplies:amount=USD18.50:on=2026-12-11:memo=Postage]
+[POSTING:kind=invoice:customer=Demo Hardware:amount=USD2420:due=2027-01-15]

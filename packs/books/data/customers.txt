@@ -1,0 +1,5 @@
+# Customers on the sample invoices. Synthetic names only.
+Example Bakery
+Sample Clinic
+Placeholder Press
+Demo Hardware

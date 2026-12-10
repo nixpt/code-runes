@@ -1,0 +1,13 @@
+# Categories in the sample ledger: two income, nine expense.
+# The expense categories are the ones with a monthly budget.
+sales
+services
+rent
+utilities
+supplies
+software
+wages
+travel
+marketing
+insurance
+fees
