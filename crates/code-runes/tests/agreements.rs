@@ -19,11 +19,17 @@ fn agreement(name: &str) -> String {
 }
 
 fn run(args: &[&str]) -> (bool, String) {
+    run_env(args, &[])
+}
+
+fn run_env(args: &[&str], env: &[(&str, &str)]) -> (bool, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_code-runes"))
         .args(args)
         .current_dir(root())
         .env_remove("CODE_RUNES_PACKS")
         .env_remove("CODE_RUNES_AGREEMENT")
+        .env_remove("CODE_RUNES_ROTATION_KEY")
+        .envs(env.iter().copied())
         .output()
         .unwrap();
     (
@@ -170,6 +176,78 @@ fn a_bad_pattern_is_refused_when_the_agreement_loads() {
         let e = read_agreement(&f).unwrap_err();
         assert!(e.contains(want), "{body}: {e}");
     }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_rotation_round_trips_and_needs_its_key() {
+    let a = agreement("rotating-sales");
+    let ascii = "[SEARCH:target=coffee]\n[ASK:question=why]";
+    let plain = "[🔍️:target=coffee]\n[❓:question=why]";
+    let (ok, turned) = run(&[
+        "glyphs",
+        "--full",
+        "--agreement",
+        &a,
+        "--rotation-key",
+        "the key",
+        ascii,
+    ]);
+    assert!(ok, "{turned}");
+    assert_ne!(turned.trim(), plain, "no glyph turned");
+    // The same key reads it back, exactly.
+    let (ok, back) = run(&[
+        "unglyph",
+        "--agreement",
+        &a,
+        "--rotation-key",
+        "the key",
+        turned.trim(),
+    ]);
+    assert!(ok, "{back}");
+    assert_eq!(back.trim(), ascii);
+    // A wrong key reads differently.
+    let (_, wrong) = run(&[
+        "unglyph",
+        "--agreement",
+        &a,
+        "--rotation-key",
+        "another key",
+        turned.trim(),
+    ]);
+    assert_ne!(wrong.trim(), ascii);
+    // The env var is the key too.
+    let (ok, back) = run_env(
+        &["unglyph", "--agreement", &a, turned.trim()],
+        &[("CODE_RUNES_ROTATION_KEY", "the key")],
+    );
+    assert!(ok, "{back}");
+    assert_eq!(back.trim(), ascii);
+    // No key under a rotating agreement is an error, not a silent read.
+    let (ok, out) = run(&["check", "--agreement", &a, "[SEARCH:target=x]"]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("rotation") && out.contains("--rotation-key"),
+        "{out}"
+    );
+    // `packs check` is about packs, not glyphs: it needs no key.
+    let (ok, out) = run(&["packs", "check", "--agreement", &a]);
+    assert!(ok, "{out}");
+    // An inline key in the file works on its own.
+    let dir = std::env::temp_dir().join(format!("cr-rot-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("inline.json");
+    std::fs::write(
+        &f,
+        r#"{"name":"inline-key","doc":"x","rotation":{"block":1,"key":"the key"}}"#,
+    )
+    .unwrap();
+    let f = f.display().to_string();
+    let (ok, one) = run(&["glyphs", "--full", "--agreement", &f, ascii]);
+    assert!(ok, "{one}");
+    let (ok, back) = run(&["unglyph", "--agreement", &f, one.trim()]);
+    assert!(ok, "{back}");
+    assert_eq!(back.trim(), ascii);
     std::fs::remove_dir_all(&dir).ok();
 }
 

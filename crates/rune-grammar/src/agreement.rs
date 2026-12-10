@@ -43,6 +43,16 @@ impl Pattern {
     }
 }
 
+/// What an agreement says about rotation: how often the table turns, and
+/// optionally the key itself (usually the key is kept out of the file).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotationSpec {
+    /// Positions per rotation step, 1 to [`crate::rotation::MAX_BLOCK`].
+    pub block: u64,
+    /// The key written in the file, if it is.
+    pub key: Option<String>,
+}
+
 /// An agreement file, parsed.
 ///
 /// `packs` stay raw JSON: a CLI reads paths, a page sends inline objects.
@@ -62,6 +72,8 @@ pub struct Agreement {
     pub pictures: Vec<(String, String)>,
     /// Agreed glyph sequences and the streams they stand for.
     pub patterns: Vec<Pattern>,
+    /// Keyed rotation, if the agreement has one.
+    pub rotation: Option<RotationSpec>,
 }
 
 #[derive(serde::Deserialize)]
@@ -77,6 +89,21 @@ struct AgreementFile {
     pictures: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     patterns: Vec<Pattern>,
+    #[serde(default)]
+    rotation: Option<RotationFile>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RotationFile {
+    #[serde(default = "one")]
+    block: u64,
+    #[serde(default)]
+    key: Option<String>,
+}
+
+fn one() -> u64 {
+    1
 }
 
 impl Agreement {
@@ -104,6 +131,25 @@ impl Agreement {
         if f.doc.trim().is_empty() || f.doc.contains(['\n', '\r']) {
             return Err("doc is one line".into());
         }
+        let rotation = match f.rotation {
+            Some(r) => {
+                if !(1..=crate::rotation::MAX_BLOCK).contains(&r.block) {
+                    return Err(format!(
+                        "rotation block {}: want 1 to {}",
+                        r.block,
+                        crate::rotation::MAX_BLOCK
+                    ));
+                }
+                if r.key.as_deref().is_some_and(|k| k.trim().is_empty()) {
+                    return Err("rotation key is empty".into());
+                }
+                Some(RotationSpec {
+                    block: r.block,
+                    key: r.key,
+                })
+            }
+            None => None,
+        };
         Ok(Agreement {
             name: f.name,
             doc: f.doc,
@@ -111,6 +157,7 @@ impl Agreement {
             glyphs: f.glyphs.into_iter().collect(),
             pictures: f.pictures.into_iter().collect(),
             patterns: f.patterns,
+            rotation,
         })
     }
 
@@ -273,6 +320,42 @@ mod tests {
             serde_json::json!({"name": "x", "doc": "two\nlines"}),
             serde_json::json!({"name": "x", "doc": " "}),
             serde_json::json!({"name": "x", "doc": "d", "colour": 1}),
+        ] {
+            assert!(Agreement::from_json(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_rotation() {
+        let a =
+            Agreement::from_json(&serde_json::json!({"name":"x","doc":"d","rotation":{"block":4}}))
+                .unwrap();
+        assert_eq!(
+            a.rotation,
+            Some(RotationSpec {
+                block: 4,
+                key: None
+            })
+        );
+        let a =
+            Agreement::from_json(&serde_json::json!({"name":"x","doc":"d","rotation":{}})).unwrap();
+        assert_eq!(
+            a.rotation,
+            Some(RotationSpec {
+                block: 1,
+                key: None
+            })
+        );
+        let a = Agreement::from_json(
+            &serde_json::json!({"name":"x","doc":"d","rotation":{"block":2,"key":"k"}}),
+        )
+        .unwrap();
+        assert_eq!(a.rotation.unwrap().key.as_deref(), Some("k"));
+        for bad in [
+            serde_json::json!({"name":"x","doc":"d","rotation":{"block":0}}),
+            serde_json::json!({"name":"x","doc":"d","rotation":{"block":65}}),
+            serde_json::json!({"name":"x","doc":"d","rotation":{"key":""}}),
+            serde_json::json!({"name":"x","doc":"d","rotation":{"turn":1}}),
         ] {
             assert!(Agreement::from_json(&bad).is_err(), "{bad}");
         }

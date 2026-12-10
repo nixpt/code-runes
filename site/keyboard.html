@@ -82,6 +82,8 @@ pre.copy{margin:10px 0;padding:12px;background:var(--bg);border:1px solid var(--
 .field label,.field .lab{display:block;font-weight:600;font-size:14px;margin:0 0 4px}
 .field .hint{font-weight:400;color:var(--soft)}
 .field input[type=text],.field input[type=number]{width:100%;font:16px "JetBrains Mono",monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px}
+#ag-key{font:14px "JetBrains Mono",monospace;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:40px;max-width:160px}
+#ag-decode{width:100%;font:14px "JetBrains Mono",monospace;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical}
 .field .item{display:flex;gap:6px;margin:0 0 6px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chips button{appearance:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;font:600 14px/1 "JetBrains Mono",monospace;min-height:38px;padding:0 12px;cursor:pointer}
@@ -141,12 +143,16 @@ footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--s
       <select id="ag-select"><option value="">None: the standard glyphs</option></select>
       <label class="b" for="agfile">Load an agreement</label>
       <input type="file" id="agfile" accept=".json,application/json" class="vh">
+      <span id="ag-key-row" hidden>
+        <label for="ag-key">Rotation key</label>
+        <input type="text" id="ag-key" autocomplete="off" spellcheck="false">
+      </span>
     </div>
     <p class="status" id="ag-status">An agreement is what two sides settle on: which packs, and which glyph means which rune. The same 💰 can mean different runes under different agreements.</p>
     <div class="row" id="ag-patterns" hidden></div>
     <div class="field" id="ag-decode-row" hidden>
-      <label for="ag-decode">Decode a pattern <span class="hint">, type or paste it</span></label>
-      <input type="text" id="ag-decode" autocomplete="off" spellcheck="false">
+      <label for="ag-decode">Decode <span class="hint">, a pattern or glyph form, type or paste it</span></label>
+      <textarea id="ag-decode" rows="2" spellcheck="false" placeholder="[🔍️:target=coffee_shop] or an agreed pattern"></textarea>
     </div>
     <pre class="preview mono" id="ag-decoded" hidden></pre>
   </section>

@@ -162,6 +162,7 @@ try {
   // The runes-glyphs agreement: private-use code points, drawn by its own font.
   await pick("runes-glyphs");
   expect((await glyphOfKey("SEARCH")) === "\uee00", "runes-glyphs: SEARCH is U+EE00", await glyphOfKey("SEARCH"));
+  expect(await page.$eval("#ag-key-row", (e) => e.hidden), "an agreement without rotation hides the key field", "shown");
   const drawn = await page.evaluate(async () => { await document.fonts.load('26px "Code Runes"', "\uee00"); return document.fonts.check('26px "Code Runes"', "\uee00"); });
   expect(drawn, "the Code Runes font loads and draws U+EE00", drawn);
   // The agreement's pictures draw the keys; the glyph text stays alt.
@@ -189,6 +190,32 @@ try {
   const why = await page.$eval("#ag-status", (s) => s.textContent);
   expect(why.includes("want a path relative to the agreement, inside its folder"), "an absolute picture URL is refused", why);
   await rm(badFile, { force: true });
+  // A rotating agreement: the key field, a turned glyph form, and decode.
+  await pick("rotating-sales");
+  expect(!(await page.$eval("#ag-key-row", (e) => e.hidden)), "a rotating agreement shows its key field", "hidden");
+  await press("#clear");
+  await press('.key[data-intent="SEARCH"]');
+  await page.type("#f-target", "coffee");
+  await press("#ed-add");
+  await press('.key[data-intent="ASK"]');
+  await page.type("#f-question", "why");
+  await press("#ed-add");
+  await press('[data-fmt="glyphs"]');
+  const plain = await copyText();
+  await page.type("#ag-key", "the agreed key");
+  const turned = await copyText();
+  expect(turned !== plain && turned.split("\n").length === 2, "the key turns the glyph form", [plain, turned]);
+  const decode = async (v) => {
+    await page.$eval("#ag-decode", (i, x) => { i.value = x; i.dispatchEvent(new Event("input", { bubbles: true })); }, v);
+    return page.$eval("#ag-decoded", (p) => p.textContent);
+  };
+  const un = await decode(turned);
+  expect(un.includes("[SEARCH:target=coffee]") && un.includes("[ASK:question=why]"), "decode turns it back", un);
+  await page.$eval("#ag-key", (i) => (i.value = ""));
+  await page.type("#ag-key", "a different key");
+  const wrong = await decode(turned);
+  expect(!wrong.includes("[SEARCH:target=coffee]"), "a wrong key reads differently", wrong);
+  await press('[data-fmt="runes"]');
   await pick("");
   expect(await page.$eval("#ag-patterns", (p) => p.hidden), "no agreement: the pattern list is hidden", "shown");
   expect((await glyphOfKey("REVENUE")) === null && (await page.$$eval(".key", (ks) => ks.length)) === 24,
