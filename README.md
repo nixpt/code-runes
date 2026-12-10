@@ -1,5 +1,8 @@
 # code-runes
 
+**[Try it in your browser](https://nixpt.github.io/code-runes/)**: check runes as you
+type, or watch a small model write them, with nothing to install.
+
 Rune streams for coding agents. One MCP call carries several read-only code
 lookups and returns all the results:
 
@@ -29,7 +32,7 @@ spec/grammar.json     the grammar exported as data (checked against the code by 
 examples/             rune streams, a CAISON order, a CAISON config and task JSONL
 docs/                 user docs, release steps, measurement
 crates/rune-grammar-wasm  the grammar engine for the browser (validator + token mask)
-site/                 in-browser demo: a small model writes rune streams, confined by the engine
+site/                 the web page: a rune playground, and a small model writing rune streams under confinement
 .github/workflows/     CI and the tag-triggered crates.io publish
 ```
 
@@ -117,8 +120,10 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 
 ## In-browser demo
 
-`site/` is a static page where SmolLM2-360M-Instruct (the default; 367 MB
-download) or SmolLM2-135M-Instruct (the light option; 139 MB) turns a
+Live at **<https://nixpt.github.io/code-runes/>**. The playground at the top
+checks rune lines as you type with the 121 KB grammar module and lists every
+code-pack rune with its fields; it downloads no model. Below it,
+SmolLM2-360M-Instruct (the default; 367 MB download) or SmolLM2-135M-Instruct (the light option; 139 MB) turns a
 coding request into a rune stream, running entirely in the browser on the
 CPU (transformers.js on ONNX Runtime Web). With confinement on, `rune-grammar`
 compiled to WebAssembly masks every token the grammar would reject: it walks
@@ -132,6 +137,7 @@ npm ci
 CARGO_TARGET_DIR=../target sh build.sh   # wasm module -> pkg/, runtime -> vendor/
 node serve.mjs                          # http://127.0.0.1:8787/
 node test/headless.mjs --bench --offline   # headless Chrome: load, latency, 30-prompt compare
+node test/playground-check.mjs            # headless Chrome: playground verdicts, no model
 ```
 
 On 30 requests, confined, greedy decoding: the 360M model wrote 30/30
@@ -184,17 +190,21 @@ model's reports for them are in [docs/DEMO.md](docs/DEMO.md).
 Install the binary (it lands in `~/.cargo/bin`, which must be on `PATH`):
 
 ```sh
-cargo install code-runes                  # from crates.io
-cargo install --path crates/code-runes    # or from this checkout
+cargo install --git https://github.com/nixpt/code-runes code-runes
+cargo install --path crates/code-runes    # or from a checkout
 code-runes --help
 ```
+
+Once the crates are released, `cargo install code-runes` installs from crates.io.
 
 ### Claude Code
 
 ```text
-/plugin marketplace add /path/to/code-runes
+/plugin marketplace add nixpt/code-runes
 /plugin install code-runes@code-runes
 ```
+
+(`/plugin marketplace add /path/to/code-runes` works with a local checkout.)
 
 The plugin starts `code-runes mcp` in the project directory and adds the
 `code-runes` skill. Without the plugin system:

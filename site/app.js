@@ -1,5 +1,6 @@
 import { Demo, parsePrompts, runBench } from "./engine.js";
 import { TaskRunner } from "./tasks.js";
+import { startPlayground } from "./playground.js";
 
 const $ = (id) => document.getElementById(id);
 let demo = null;
@@ -117,6 +118,8 @@ async function bench() {
     setBusy(false);
   }
 }
+
+startPlayground();
 
 $("load").addEventListener("click", load);
 $("run").addEventListener("click", run);

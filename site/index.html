@@ -3,41 +3,93 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>code-runes: a small model writes rune streams</title>
+<title>code-runes: rune streams for coding agents</title>
+<meta name="description" content="One MCP call, several code lookups. A grammar engine for rune streams, with a small model writing them in your browser.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:,">
 </head>
 <body>
+<nav class="top">
+  <a class="brand" href="#">code-runes</a>
+  <a href="#playground">Playground</a>
+  <a href="#model">Model demo</a>
+  <a href="#tasks-panel">Tasks</a>
+  <a href="#install">Install</a>
+  <a href="https://github.com/nixpt/code-runes">GitHub</a>
+</nav>
 <main>
-  <header>
-    <h1>code-runes, in your browser</h1>
-    <p>A small language model (SmolLM2) turns a coding request into a rune stream such as
-      <code>[DEF:symbol=parse_line:kind=fn]</code>. With <b>confinement on</b>, the
-      <a href="https://github.com/nixpt/code-runes/tree/main/crates/rune-grammar">rune-grammar</a>
-      engine, compiled to WebAssembly, masks the model's choices token by token so it can
-      only write runes the grammar accepts. With it off, the model writes freely and the same
-      engine checks the result. Everything runs on this page; nothing is sent to a server.</p>
+  <header class="hero">
+    <h1>Rune streams for coding agents</h1>
+    <p class="lede">A coding agent asks for several things in one call, one rune per line:</p>
+<pre class="hero-code">[DEF:symbol=parse_line:kind=fn]
+[REFS:symbol=MAX_PARAMS:scope=crates:max=20]
+[READ:span0=crates/rune-grammar/src/spec.rs#1-20:span1=Cargo.toml]</pre>
+    <p>The <code>code-runes</code> MCP server runs the read-only lookups and returns every result at once.
+      A table-driven grammar engine checks each rune, writes it in canonical form, and can confine a
+      language model so that it only writes runes the grammar accepts. This page runs that engine in your
+      browser, along with a small model.</p>
+    <div class="stats">
+      <div><b>7</b><span>batch calls, against 13 to 20 plain tool calls, on three lookup tasks</span></div>
+      <div><b>~7×</b><span>fewer bytes read than whole-file reads</span></div>
+      <div><b>30/30</b><span>valid streams from a 360M model with confinement on, against 14/30 without</span></div>
+    </div>
+    <p class="note">Measured in this repo: <a href="https://github.com/nixpt/code-runes/blob/main/docs/MEASUREMENT.md">tool calls and bytes</a>,
+      <a href="https://github.com/nixpt/code-runes/blob/main/docs/DEMO.md">the model demo</a>.</p>
   </header>
 
-  <section class="panel" id="load-panel">
+  <section class="panel" id="how">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><b>One table.</b> Each rune's fields, in canonical order, with a type: enum, number range, path,
+        line span or token. Values have no spaces, so a value can't hold a sentence.</li>
+      <li><b>Every tool comes from that table:</b> the parser, the writer, the linter, a byte-level automaton,
+        and the glyph line. They can't drift apart.</li>
+      <li><b>Confinement.</b> Before each model token, the automaton marks which of the model's 49,152 tokens can
+        come next, in under 2 ms. The model can't choose any other token.</li>
+      <li><b>Only reads run.</b> <code>READ GREP DEF REFS LIST OUTLINE</code> execute inside the project root.
+        <code>EDIT</code> and <code>TEST</code> only name the work; the agent does it with its own tools.</li>
+    </ol>
+  </section>
+
+  <section class="panel" id="playground">
+    <h2>Playground <span class="tag">no download</span></h2>
+    <p>Type rune lines. The grammar engine (121 KB of WebAssembly) checks them as you type. Click a rune
+      name in the table below to add a starting line for it.</p>
+    <div class="examples" id="pg-examples"></div>
+    <textarea id="pg-input" rows="4" spellcheck="false" autocomplete="off" aria-label="Rune stream"></textarea>
+    <div id="pg-verdict" class="verdict" aria-live="polite">Loading the grammar engine...</div>
+    <table id="pg-lines" class="lines"></table>
+    <details class="spec" open>
+      <summary>The code pack: every rune and its fields</summary>
+      <table id="spec-table" class="spec-table"></table>
+      <p class="note">Values are 1 to 96 printable bytes with no spaces and none of <code>: = [ ]</code>.
+        Escape them with percent codes: <code>%20</code> for a space, <code>%3A</code> for a colon.
+        List fields count up from 0 with no gaps. A key appears at most once. At most 12 fields per rune.</p>
+    </details>
+  </section>
+
+  <section class="panel" id="model">
+    <h2>A small model writes runes</h2>
+    <p>SmolLM2 turns a coding request into a rune stream, running on your CPU. With <b>confinement on</b>,
+      the grammar engine masks the model's choices token by token, so it can only write runes the grammar accepts.
+      With confinement off, the model writes freely and the same engine checks the result. Nothing is sent to a server.</p>
     <fieldset class="models">
       <legend>Model</legend>
       <label><input type="radio" name="model" value="SmolLM2-360M-Instruct" checked>
-        <b>SmolLM2-360M-Instruct</b> (default): 367 MB download, picks the right rune far more often</label>
+        <b>SmolLM2-360M-Instruct</b> (default): 367 MB download; picks the right rune far more often</label>
       <label><input type="radio" name="model" value="SmolLM2-135M-Instruct">
-        <b>SmolLM2-135M-Instruct</b> (light): 139 MB download, about twice as fast, weaker answers</label>
+        <b>SmolLM2-135M-Instruct</b> (light): 139 MB download; about twice as fast, with weaker answers</label>
     </fieldset>
     <div class="row">
       <button id="load">Load model</button>
     </div>
     <p class="note">Both are 8-bit. The weights download once from Hugging Face and stay in your browser's cache;
-      after that the page works offline. The model runs on the CPU (WebAssembly).</p>
+      after that the page works offline. The first load also runs the prompt once (about 23 s for 360M);
+      each request after that answers in a second or two. On a phone, use the light model.</p>
     <progress id="progress" max="100" value="0" hidden></progress>
     <p id="status" class="status">Model not loaded.</p>
-  </section>
 
-  <section class="panel">
-    <label for="request">Coding request</label>
+    <label for="request" class="label">Coding request</label>
     <div class="row">
       <input id="request" type="text" value="Where is the function parse_line defined?" autocomplete="off">
       <button id="run" disabled>Write runes</button>
@@ -48,10 +100,8 @@
       <label>Max runes <input id="max-lines" type="number" min="1" max="6" value="3"></label>
     </div>
     <div class="examples" id="examples"></div>
-  </section>
 
-  <section class="panel">
-    <h2>Output</h2>
+    <h3>Output</h3>
     <pre id="output" class="output" aria-live="polite"></pre>
     <div id="verdict" class="verdict"></div>
     <pre id="glyph-line" class="glyph" hidden></pre>
@@ -61,20 +111,30 @@
 
   <section class="panel">
     <h2>Confined vs unconfined</h2>
-    <p>Runs the 30 requests in <a href="demo-prompts.txt">demo-prompts.txt</a> both ways with greedy
-      decoding. <b>Valid</b>: every line parses in the code pack. <b>Intent matches</b>: the first
-      rune has the request's expected intent.</p>
+    <p>Measured on 30 requests (<a href="demo-prompts.txt">demo-prompts.txt</a>), greedy decoding.
+      <b>Valid</b>: every line parses. <b>Canonical</b>: also passes lint. <b>Intent</b>: the first rune has the
+      expected intent.</p>
+    <table class="results">
+      <tr><th>model</th><th>confinement</th><th>valid</th><th>canonical</th><th>intent</th></tr>
+      <tr><td>360M</td><td>on</td><td class="ok">30/30</td><td>27/30</td><td>22/30</td></tr>
+      <tr><td>360M</td><td>off</td><td class="bad">14/30</td><td>14/30</td><td>12/30</td></tr>
+      <tr><td>135M</td><td>on</td><td class="ok">27/30</td><td>24/30</td><td>9/30</td></tr>
+      <tr><td>135M</td><td>off</td><td class="bad">8/30</td><td>8/30</td><td>2/30</td></tr>
+    </table>
+    <p>Confinement makes the output well-formed, but it doesn't make the model pick the right rune: the
+      small model still often chooses the wrong intent. To check these numbers on your machine, load a model
+      and run all 30 requests both ways (a few minutes).</p>
     <button id="bench" disabled>Run all 30, both ways</button>
     <table id="bench-table" class="bench"></table>
   </section>
 
   <section class="panel" id="tasks-panel">
     <h2>Tasks</h2>
-    <p>Send tasks as JSON Lines, one per line: a request (in words, or a <code>WORK</code> rune) and a
-      mechanical <code>done_when</code>. Each gets one JSON report: the runes, whether they are valid and
-      canonical, whether <code>done_when</code> passed, a plain-words summary and doubts. Runes are only
-      written, never run. Paste below, drop a <code>.jsonl</code> file on the box, or choose one.
-      Format: <a href="https://github.com/nixpt/code-runes#send-tasks">README</a>.</p>
+    <p>Send tasks as JSON Lines, one per line. Each task has a request (in words, or as a <code>WORK</code> rune)
+      and a mechanical <code>done_when</code>. Each task gets one JSON report: the runes, whether they are valid and
+      canonical, whether <code>done_when</code> passed, a summary in plain words, and any doubts. The runes are only
+      written, never run. Paste tasks below, drop a <code>.jsonl</code> file on the box, or choose a file.
+      The format is in the <a href="https://github.com/nixpt/code-runes#send-tasks">README</a>.</p>
     <textarea id="tasks-input" rows="6" spellcheck="false"
       placeholder='{"id":"t1","task":"Where is parse_line defined?","done_when":{"type":"runes","valid":true,"intents":["DEF"]}}'></textarea>
     <div class="row">
@@ -86,12 +146,28 @@
     <table id="tasks-table" class="bench"></table>
   </section>
 
+  <section class="panel" id="install">
+    <h2>Use it in your agent</h2>
+<pre class="hero-code">cargo install --git https://github.com/nixpt/code-runes code-runes
+
+# Claude Code
+/plugin marketplace add nixpt/code-runes
+/plugin install code-runes@code-runes
+
+# any MCP client: a stdio server in the project directory
+code-runes mcp</pre>
+    <p>The MCP tools are <code>runes_batch</code>, <code>runes_check</code>, <code>runes_spec</code>
+      and <code>runes_from_order</code>. Setup for opencode and other clients is in
+      <a href="https://github.com/nixpt/code-runes/blob/main/docs/PLUGINS.md">docs/PLUGINS.md</a>.
+      What the server can and can't read is in <a href="https://github.com/nixpt/code-runes/blob/main/docs/SECURITY.md">docs/SECURITY.md</a>.</p>
+  </section>
+
   <footer>
-    <p><b>Model:</b> <a href="https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct">SmolLM2</a>
-      by Hugging Face, Apache-2.0, fetched at runtime from huggingface.co and never bundled here.
+    <p><b>Model:</b> <a href="https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct">SmolLM2</a>
+      by Hugging Face, Apache-2.0. The weights are fetched at runtime from huggingface.co and never bundled here.
       <b>Runtime:</b> <a href="https://github.com/huggingface/transformers.js">transformers.js</a>
       (Apache-2.0) on <a href="https://onnxruntime.ai/">ONNX Runtime Web</a> (MIT).
-      <b>Grammar engine:</b> rune-grammar, MIT or Apache-2.0.</p>
+      <b>code-runes:</b> MIT or Apache-2.0, <a href="https://github.com/nixpt/code-runes">source on GitHub</a>.</p>
   </footer>
 </main>
 <script type="module" src="app.js"></script>
