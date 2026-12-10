@@ -156,6 +156,11 @@ try {
   await press('[data-fmt="glyphs"]');
   expect((await copyText()) === "[💰:start=2026-11-01:end=2026-11-30]", "glyph form uses the agreement's 💰", await copyText());
   await press('[data-fmt="runes"]');
+  // The runes-glyphs agreement: private-use code points, drawn by its own font.
+  await pick("runes-glyphs");
+  expect((await glyphOfKey("SEARCH")) === "\uee00", "runes-glyphs: SEARCH is U+EE00", await glyphOfKey("SEARCH"));
+  const drawn = await page.evaluate(async () => { await document.fonts.load('26px "Code Runes"', "\uee00"); return document.fonts.check('26px "Code Runes"', "\uee00"); });
+  expect(drawn, "the Code Runes font loads and draws U+EE00", drawn);
   await pick("");
   expect((await glyphOfKey("REVENUE")) === null && (await page.$$eval(".key", (ks) => ks.length)) === 24,
     "no agreement: back to the 24 standard keys", await page.$$eval(".key", (ks) => ks.length));

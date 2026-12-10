@@ -1,0 +1,17 @@
+{
+  "name": "runes-glyphs",
+  "doc": "The code-runes glyph font: the 11 core intents at U+EE00..U+EE0A, one meaning each.",
+  "glyphs": {
+    "SEARCH": "\uee00",
+    "PLAN": "\uee01",
+    "REASON": "\uee02",
+    "COMPARE": "\uee03",
+    "VERIFY": "\uee04",
+    "REFLECT": "\uee05",
+    "RECALL": "\uee06",
+    "CREATE": "\uee07",
+    "EXECUTE": "\uee08",
+    "ASK": "\uee09",
+    "SUMMARIZE": "\uee0a"
+  }
+}

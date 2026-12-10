@@ -1,0 +1,31 @@
+{
+  "name": "runes-glyphs",
+  "version": 1,
+  "doc": "The code-runes glyph font: the 11 core intents drawn in one style and named in an agreement.",
+  "license": "OFL-1.1",
+  "font": {
+    "family": "Code Runes",
+    "postscript": "CodeRunes-Regular",
+    "file": "runes-glyphs.ttf",
+    "build": "python3 build.py"
+  },
+  "block": {
+    "start": "U+EE00",
+    "end": "U+EE7F",
+    "owner": "code-runes",
+    "why": "BMP Private Use Area. U+EE00..U+EEFF is marked 'reserved for hacks and corporate use' by the Under-ConScript Unicode Registry, and the block sits clear of the documented occupants of the BMP PUA (Nerd Fonts, Powerline, Font Awesome, Material Design Icons, Apple's corporate zone at U+F400..U+F8FF). A reservation is an agreement, not a lock: collisions are avoided socially."
+  },
+  "glyphs": [
+    { "intent": "SEARCH",    "name": "search",    "codepoint": "U+EE00", "meaning": "retrieve information" },
+    { "intent": "PLAN",      "name": "plan",      "codepoint": "U+EE01", "meaning": "lay out steps in order" },
+    { "intent": "REASON",    "name": "reason",    "codepoint": "U+EE02", "meaning": "reach a conclusion from premises" },
+    { "intent": "COMPARE",   "name": "compare",   "codepoint": "U+EE03", "meaning": "weigh alternatives against criteria" },
+    { "intent": "VERIFY",    "name": "verify",    "codepoint": "U+EE04", "meaning": "check a claim against evidence" },
+    { "intent": "REFLECT",   "name": "reflect",   "codepoint": "U+EE05", "meaning": "look at a state or an outcome" },
+    { "intent": "RECALL",    "name": "recall",    "codepoint": "U+EE06", "meaning": "fetch stored knowledge by key" },
+    { "intent": "CREATE",    "name": "create",    "codepoint": "U+EE07", "meaning": "make something new" },
+    { "intent": "EXECUTE",   "name": "execute",   "codepoint": "U+EE08", "meaning": "carry out an action" },
+    { "intent": "ASK",       "name": "ask",       "codepoint": "U+EE09", "meaning": "ask a direct question" },
+    { "intent": "SUMMARIZE", "name": "summarize", "codepoint": "U+EE0A", "meaning": "condense many inputs into one" }
+  ]
+}

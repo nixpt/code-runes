@@ -103,6 +103,9 @@ A glyph is any short symbol: no spaces, no `:` `[` `]` `=`, at most 32 bytes.
   Machines and models read them as code points, so meaning works everywhere.
   People see them only where your font is installed; elsewhere they show as
   boxes.
+  `agreements/runes-glyphs.json` is a worked example: the 11 core runes drawn
+  in one style at `U+EE00`–`U+EE0A`, with the font and its build script in
+  `agreements/glyphs/`. The keyboard loads the font for that range only.
 
 ## Glyphs and chromatessera's tiles
 
