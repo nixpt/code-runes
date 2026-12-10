@@ -50,6 +50,9 @@ for (const f of fs.readdirSync(src).filter((f) => f.endsWith(".json"))) {
 # Agreements the keyboard offers, and an index of them (name and doc).
 mkdir -p "$here/agreements"
 cp "$root"/agreements/*.json "$here/agreements/"
+# The runes-glyphs agreement's font (its glyphs are private-use code points).
+mkdir -p "$here/agreements/glyphs"
+cp "$root"/agreements/glyphs/runes-glyphs.ttf "$here/agreements/glyphs/"
 node -e '
 const fs = require("fs"), dir = process.argv[1];
 const list = fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f !== "index.json").sort()

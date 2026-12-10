@@ -320,6 +320,10 @@ def build_font(registry, path):
         sCapHeight=560, sxHeight=420, achVendID="CRUN",
     )
     fb.setupPost()
+    # A fixed timestamp (the registry's date), so a rebuild is byte-identical.
+    from fontTools.misc.timeTools import timestampFromString
+    stamp = timestampFromString("Thu Dec 10 00:00:00 2026")
+    fb.font["head"].created = fb.font["head"].modified = stamp
     fb.save(path)
 
 
