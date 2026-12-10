@@ -43,6 +43,8 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 - `glyph_line`: an optional rendering for people. `to_glyphs` and
   `from_glyphs` convert losslessly between a stream and its glyph form
   (`[📍️:symbol=parse_line]`).
+- `envelope`: `Envelope` puts a sender, a confidence and a context around
+  a stream; `chain_confidence` takes the weakest link of a chain.
 - `explain` / `explain_stream`: one plain-English sentence per rune, for
   people who do not read the wire format.
 - Two packs: `CORE` (the 11 reasoning intents, free text values) and `CODE`

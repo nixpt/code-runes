@@ -32,6 +32,7 @@
 pub struct ReadmeDoctests;
 
 pub mod codec;
+pub mod envelope;
 pub mod explain;
 pub mod fsm;
 pub mod glyphs;
@@ -41,6 +42,7 @@ pub use codec::{
     encode, glyph_line, lint, parse_line, parse_stream, EncodeError, FieldValue, Lint, Op,
     ParseError,
 };
+pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
 pub use glyphs::{from_glyphs, to_glyphs};

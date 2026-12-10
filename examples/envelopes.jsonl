@@ -1,0 +1,2 @@
+{"id":"m1","from":{"name":"lead","role":"lead"},"runes":"[WORK:ticket=CR-12:repo=code-runes:done_when=tests_green:file0=src/fsm.rs]","confidence":0.95,"context":{"task":"CR-12"},"constraints":[{"rule":"no_public_api_change","scope":"rune-grammar"}]}
+{"id":"m2","from":{"name":"reviewer","role":"reviewer"},"runes":"[VERIFY:claim=gate_green:evidence0=60_passed]\n[REPORT:ticket=CR-12:commit=3f2a9c1:gate=green]","confidence":0.8,"context":{"task":"CR-12"},"entities":[{"name":"3f2a9c1","type":"commit"}]}

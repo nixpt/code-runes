@@ -5,7 +5,10 @@ use std::process::ExitCode;
 use code_runes::caison_io::apply_config;
 use code_runes::mcp::{check_stream, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
-use rune_grammar::{explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs, Grammar};
+use rune_grammar::{
+    chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
+    Envelope, Grammar,
+};
 
 const USAGE: &str = "code-runes: rune streams for coding agents
 
@@ -17,6 +20,7 @@ usage:
   code-runes glyphs [--full] [STREAM|-]                    glyph line; --full: the whole stream in glyph form
   code-runes unglyph [STREAM|-]                            glyph form -> ASCII compact stream
   code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
+  code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
@@ -204,6 +208,50 @@ fn real_main() -> Result<ExitCode, String> {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)
+            })
+        }
+        "envelope" => {
+            let g = Grammar::core_and_code();
+            let text = match one.as_deref() {
+                None | Some("-") => input(None)?,
+                Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?,
+            };
+            let mut good = Vec::new();
+            let mut failed = false;
+            for (n, line) in text
+                .lines()
+                .enumerate()
+                .filter(|(_, l)| !l.trim().is_empty())
+            {
+                let env: Envelope = match serde_json::from_str(line) {
+                    Ok(e) => e,
+                    Err(e) => {
+                        println!("line {}: not an envelope: {e}", n + 1);
+                        failed = true;
+                        continue;
+                    }
+                };
+                match env.check(&g) {
+                    Ok(ops) => {
+                        println!("{} from {} ({:.2}):", env.id, env.from.name, env.confidence);
+                        for op in &ops {
+                            println!("  {}", explain(&g, op).unwrap_or_else(|| op.to_compact()));
+                        }
+                        good.push(env);
+                    }
+                    Err(e) => {
+                        println!("line {}: {}: {e}", n + 1, env.id);
+                        failed = true;
+                    }
+                }
+            }
+            if good.len() > 1 {
+                println!("chain confidence {:.2}", chain_confidence(&good));
+            }
+            Ok(if failed {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
             })
         }
         "mcp" => {
