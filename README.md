@@ -28,7 +28,7 @@ name the site or targets; the agent does the work with its own audited tools.
 ```
 crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
 crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
-plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes)
+plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes, writing-runes)
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
@@ -345,10 +345,15 @@ code-runes --help
 
 (`/plugin marketplace add /path/to/code-runes` works with a local checkout.)
 
-The plugin starts `code-runes mcp` in the project directory and adds two
-skills: `code-runes` (batching lookups through the server) and
-`speaking-runes` (how an agent writes, reads and economises runes when an
-order says to talk in runes). Without the plugin system:
+The plugin starts `code-runes mcp` in the project directory and adds three
+skills:
+- `code-runes`: batching lookups through the server;
+- `speaking-runes`: how an agent writes, reads and economises runes when an
+  order says to talk in runes;
+- `writing-runes`: how to make new runes for a field of work, as a domain
+  pack with examples and a tool.
+
+Without the plugin system:
 
 ```sh
 claude mcp add code-runes -- code-runes mcp
