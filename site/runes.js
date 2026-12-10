@@ -51,6 +51,12 @@ export class Runes {
     return this.withBytes(this.enc.encode(json), (p, n) => this.readOut(this.x.cr_add_pack(p, n)));
   }
 
+  // Replace the grammar with an agreement: core + code + its packs (inline
+  // pack objects), with its glyphs. Returns { ok, name, packs } or { ok: false, error }.
+  loadAgreement(json) {
+    return this.withBytes(this.enc.encode(json), (p, n) => this.readOut(this.x.cr_load_agreement(p, n)));
+  }
+
   check(text) {
     return this.withBytes(this.enc.encode(text), (p, n) => this.readOut(this.x.cr_check(p, n)));
   }
