@@ -1,0 +1,18 @@
+# Requests: lookups. The tool in warehouse/ answers each with result runes.
+[BINSTOCK:sku=HB120]
+[OUTBOUND:order=SO1042]
+[OUTBOUND:order=SO1041]
+[INBOUND]
+[INBOUND:date=2026-12-09]
+
+# Results: one line per answer, as the tool prints them from the sample data.
+[BINROW:sku=HB120:bin=A07:on_hand=162:reserved=30]
+[OUTSTATE:order=SO1042:state=picking:carrier=drayfox:ships=2026-12-08:cutoff=1600:lines=3:picked=1:value=USD8025.81]
+[OUTSTATE:order=SO1041:state=open:ships=2026-12-09:lines=5:picked=0:value=USD2216.58]
+[INSHIPMENT:shipment=IN0304:carrier=wrenhaul:state=in_transit:due=2026-12-08:arrives=0930:pallets=14:door=D3]
+[INSHIPMENT:shipment=IN0305:carrier=boxkite:state=in_transit:due=2026-12-08:arrives=1330:pallets=9]
+
+# A warehouse step is named, never run: a person or the warehouse system does it.
+[WARESTEP:step=pick:order=SO1042:sku=HB120:qty=4:bin=A07]
+[WARESTEP:step=receive:shipment=IN0304:sku=NG415:qty=24:bin=B12]
+[WARESTEP:step=ship:order=SO1045:carrier=drayfox]

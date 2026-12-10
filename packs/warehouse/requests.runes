@@ -1,0 +1,17 @@
+# Requests the check feeds the tool. Lookups are answered with result runes
+# on stdout; a lookup that names nothing prints nothing and says why on stderr.
+[BINSTOCK:sku=HB120]
+[BINSTOCK:sku=SG310]
+[BINSTOCK:sku=LW150]
+[BINSTOCK:sku=ZZ999]
+[OUTBOUND:order=SO1042]
+[OUTBOUND:order=SO1041]
+[OUTBOUND:order=SO9999]
+[INBOUND]
+[INBOUND:date=2026-12-09]
+
+# Warehouse steps are named on stderr and never run.
+[WARESTEP:step=pick:order=SO1042:sku=HB120:qty=4:bin=A07]
+[WARESTEP:step=receive:shipment=IN0304:sku=NG415:qty=24:bin=B12]
+[WARESTEP:step=ship:order=SO1045]
+[WARESTEP:step=pick:order=SO1043:sku=WS105:qty=12]

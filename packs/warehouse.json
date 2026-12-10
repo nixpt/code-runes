@@ -1,0 +1,92 @@
+{
+  "name": "warehouse",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "BINSTOCK",
+      "glyph": "🗄️",
+      "role": "read",
+      "doc": "Where a SKU sits and how much each bin holds, on hand and reserved",
+      "fields": [
+        { "field": "one", "name": "sku", "required": true, "kind": { "kind": "code", "min": 5, "max": 5 } }
+      ]
+    },
+    {
+      "name": "BINROW",
+      "glyph": "📇",
+      "role": "message",
+      "doc": "Result: the stock of one SKU in one bin",
+      "fields": [
+        { "field": "one", "name": "sku", "required": true, "kind": { "kind": "code", "min": 5, "max": 5 } },
+        { "field": "one", "name": "bin", "required": true, "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "on_hand", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 1000000 } },
+        { "field": "one", "name": "reserved", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 1000000 } }
+      ]
+    },
+    {
+      "name": "OUTBOUND",
+      "glyph": "🚚",
+      "role": "read",
+      "doc": "Status of one outbound order: state, carrier, ship date and cut-off time",
+      "fields": [
+        { "field": "one", "name": "order", "required": true, "kind": { "kind": "code", "min": 6, "max": 6 } }
+      ]
+    },
+    {
+      "name": "OUTSTATE",
+      "glyph": "📤",
+      "role": "message",
+      "doc": "Result: one outbound order, its state and how many of its lines are picked",
+      "fields": [
+        { "field": "one", "name": "order", "required": true, "kind": { "kind": "code", "min": 6, "max": 6 } },
+        { "field": "one", "name": "state", "required": true, "kind": { "kind": "enum", "values": ["open", "picking", "packed", "staged", "shipped", "cancelled"] } },
+        { "field": "one", "name": "carrier", "kind": { "kind": "enum", "values": ["drayfox", "boxkite", "palletgo", "wrenhaul"] } },
+        { "field": "one", "name": "ships", "required": true, "kind": "date" },
+        { "field": "one", "name": "cutoff", "kind": "time" },
+        { "field": "one", "name": "lines", "required": true, "kind": { "kind": "int_range", "min": 1, "max": 1000 } },
+        { "field": "one", "name": "picked", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 1000 } },
+        { "field": "one", "name": "value", "kind": "money" }
+      ]
+    },
+    {
+      "name": "INBOUND",
+      "glyph": "🚛",
+      "role": "read",
+      "doc": "Inbound shipments due at the dock on a date; without a date, today's",
+      "fields": [
+        { "field": "one", "name": "date", "kind": "date" }
+      ]
+    },
+    {
+      "name": "INSHIPMENT",
+      "glyph": "📥",
+      "role": "message",
+      "doc": "Result: one inbound shipment due at the dock, with its door when one is assigned",
+      "fields": [
+        { "field": "one", "name": "shipment", "required": true, "kind": { "kind": "code", "min": 6, "max": 6 } },
+        { "field": "one", "name": "carrier", "required": true, "kind": { "kind": "enum", "values": ["drayfox", "boxkite", "palletgo", "wrenhaul"] } },
+        { "field": "one", "name": "state", "required": true, "kind": { "kind": "enum", "values": ["in_transit", "docked", "unloading", "received"] } },
+        { "field": "one", "name": "due", "required": true, "kind": "date" },
+        { "field": "one", "name": "arrives", "required": true, "kind": "time" },
+        { "field": "one", "name": "pallets", "required": true, "kind": { "kind": "int_range", "min": 0, "max": 60 } },
+        { "field": "one", "name": "door", "kind": { "kind": "code", "min": 2, "max": 3 } }
+      ]
+    },
+    {
+      "name": "WARESTEP",
+      "glyph": "🦺",
+      "role": "write",
+      "doc": "Name a warehouse step (pick, receive or ship); never run from a rune, a person or the warehouse system does it",
+      "fields": [
+        { "field": "one", "name": "step", "required": true, "kind": { "kind": "enum", "values": ["pick", "receive", "ship"] } },
+        { "field": "one", "name": "order", "kind": { "kind": "code", "min": 6, "max": 6 } },
+        { "field": "one", "name": "shipment", "kind": { "kind": "code", "min": 6, "max": 6 } },
+        { "field": "one", "name": "sku", "kind": { "kind": "code", "min": 5, "max": 5 } },
+        { "field": "one", "name": "qty", "kind": { "kind": "int_range", "min": 1, "max": 1000000 } },
+        { "field": "one", "name": "bin", "kind": { "kind": "code", "min": 3, "max": 3 } },
+        { "field": "one", "name": "carrier", "kind": { "kind": "enum", "values": ["drayfox", "boxkite", "palletgo", "wrenhaul"] } }
+      ]
+    }
+  ]
+}
