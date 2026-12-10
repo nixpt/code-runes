@@ -20,7 +20,10 @@ use std::cell::RefCell;
 
 use rune_grammar::agreement::Agreement;
 use rune_grammar::fsm::State;
-use rune_grammar::{glyph_line, lint, load_pack_value, parse_stream, reglyph, Fsm, Grammar};
+use rune_grammar::rotation::Rotation;
+use rune_grammar::{
+    from_glyphs, glyph_line, lint, load_pack_value, parse_stream, reglyph, Fsm, Grammar,
+};
 
 /// Pick a grammar by number: 0 core, 1 code, 2 core and code.
 pub fn grammar_by_id(id: u32) -> Grammar {
@@ -238,6 +241,10 @@ pub fn parse_vocab(buf: &[u8]) -> Option<Vec<Vec<u8>>> {
 struct Session {
     grammar: Grammar,
     agreement: Option<Agreement>,
+    /// The agreement's keyed rotation, once a key is known.
+    rotation: Option<Rotation>,
+    /// A rotation waiting for its key (the agreement's block size).
+    rotation_pending: Option<u64>,
     trie: Option<TokenTrie>,
     state: StreamState,
     max_lines: u32,
@@ -248,6 +255,8 @@ thread_local! {
     static S: RefCell<Session> = RefCell::new(Session {
         grammar: Grammar::code(),
         agreement: None,
+        rotation: None,
+        rotation_pending: None,
         trie: None,
         state: StreamState::new(),
         max_lines: 1,
@@ -285,6 +294,8 @@ pub extern "C" fn cr_set_grammar(id: u32) {
         let mut s = s.borrow_mut();
         s.grammar = grammar_by_id(id);
         s.agreement = None;
+        s.rotation = None;
+        s.rotation_pending = None;
         s.state = StreamState::new();
     })
 }
@@ -369,14 +380,25 @@ pub unsafe extern "C" fn cr_check(ptr: *const u8, len: usize) -> usize {
     let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
     S.with(|s| {
         let mut s = s.borrow_mut();
-        let text = match &s.agreement {
-            Some(a) => a.expand(&text),
-            None => text,
-        };
-        let v = check_stream(&s.grammar, &text);
+        let text = decode(&s, &text);
+        let mut v = check_stream(&s.grammar, &text);
+        if let Some(r) = &s.rotation {
+            let line = v["glyph"].as_str().unwrap_or("").to_string();
+            v["glyph"] = serde_json::Value::String(r.encode_line(&line));
+        }
         s.out = v.to_string().into_bytes();
         s.out.len()
     })
+}
+
+/// Read `text` under the session's agreement: patterns expand and a rotation
+/// turns glyphs back.
+fn decode(s: &Session, text: &str) -> String {
+    match (&s.agreement, &s.rotation) {
+        (Some(a), Some(r)) => r.decode_stream(&a.patterns, text),
+        (Some(a), None) => a.expand(text),
+        _ => text.to_string(),
+    }
 }
 
 /// Expand agreed patterns in a UTF-8 text with the agreement in force. The
@@ -390,11 +412,73 @@ pub unsafe extern "C" fn cr_expand(ptr: *const u8, len: usize) -> usize {
     let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
     S.with(|s| {
         let mut s = s.borrow_mut();
-        let out = match &s.agreement {
-            Some(a) => a.expand(&text),
+        let out = decode(&s, &text);
+        s.out = out.into_bytes();
+        s.out.len()
+    })
+}
+
+/// Write a UTF-8 ASCII rune stream as glyph form, turned by the rotation in
+/// force. The result is at [`cr_out_ptr`], length returned.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_glyph_form(ptr: *const u8, len: usize) -> usize {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let out = match &s.rotation {
+            Some(r) => r.encode_glyphs(&text),
             None => text,
         };
         s.out = out.into_bytes();
+        s.out.len()
+    })
+}
+
+/// Read a UTF-8 glyph-form or pattern stream to ASCII under the agreement in
+/// force, then read any remaining glyph form. The result is at
+/// [`cr_out_ptr`], length returned.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_decode(ptr: *const u8, len: usize) -> usize {
+    let text = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let out = from_glyphs(&s.grammar, &decode(&s, &text));
+        s.out = out.into_bytes();
+        s.out.len()
+    })
+}
+
+/// Set the key of the agreement's rotation. Writes
+/// `{"ok": true, "block": B}` or `{"ok": false, "error"}` at [`cr_out_ptr`]
+/// and returns its length.
+///
+/// # Safety
+/// `ptr..ptr+len` must be readable wasm memory.
+#[no_mangle]
+pub unsafe extern "C" fn cr_set_rotation_key(ptr: *const u8, len: usize) -> usize {
+    let key = String::from_utf8_lossy(std::slice::from_raw_parts(ptr, len)).into_owned();
+    S.with(|s| {
+        let mut s = s.borrow_mut();
+        let block = s
+            .rotation
+            .as_ref()
+            .map(|r| r.block())
+            .or(s.rotation_pending);
+        let v = match block {
+            Some(block) => {
+                s.rotation = Some(Rotation::new(&s.grammar, block, &key));
+                s.rotation_pending = None;
+                serde_json::json!({ "ok": true, "block": block })
+            }
+            None => serde_json::json!({ "ok": false, "error": "no rotation under the current agreement" }),
+        };
+        s.out = v.to_string().into_bytes();
         s.out.len()
     })
 }
@@ -442,9 +526,12 @@ pub unsafe extern "C" fn cr_add_pack(ptr: *const u8, len: usize) -> usize {
 /// `{"name", "doc", "packs": [pack, ...], "glyphs": {}, "pictures": {},
 /// "patterns": [...]}` with each pack inline (the page fetches pack files
 /// itself; picture paths are the page's to resolve). Writes
-/// `{"ok": true, "name", "packs": [...], "pictures": {...}, "patterns": [...]}`
-/// or `{"ok": false, "error"}`. From then on [`cr_check`] and [`cr_expand`]
-/// expand agreed patterns until the grammar is replaced.
+/// `{"ok": true, "name", "packs": [...], "pictures": {...}, "patterns": [...],
+/// "rotation": null | {"block": B, "needs_key": BOOL}}` or
+/// `{"ok": false, "error"}`. From then on [`cr_check`], [`cr_expand`],
+/// [`cr_decode`] and [`cr_glyph_form`] use its patterns and rotation until
+/// the grammar is replaced. A rotation with no key in the file waits for
+/// [`cr_set_rotation_key`].
 ///
 /// # Safety
 /// `ptr..ptr+len` must be readable wasm memory.
@@ -457,7 +544,27 @@ pub unsafe extern "C" fn cr_load_agreement(ptr: *const u8, len: usize) -> usize 
             Ok((a, g)) => {
                 s.grammar = g;
                 s.state = StreamState::new();
-                let packs: Vec<&str> = g.packs().iter().map(|p| p.name).collect();
+                let rotation = match &a.rotation {
+                    Some(spec) => {
+                        match &spec.key {
+                            Some(k) => {
+                                s.rotation = Some(Rotation::new(&s.grammar, spec.block, k));
+                                s.rotation_pending = None;
+                            }
+                            None => {
+                                s.rotation = None;
+                                s.rotation_pending = Some(spec.block);
+                            }
+                        }
+                        serde_json::json!({"block": spec.block, "needs_key": spec.key.is_none()})
+                    }
+                    None => {
+                        s.rotation = None;
+                        s.rotation_pending = None;
+                        serde_json::Value::Null
+                    }
+                };
+                let packs: Vec<&str> = s.grammar.packs().iter().map(|p| p.name).collect();
                 let pictures: std::collections::BTreeMap<&str, &str> = a
                     .pictures
                     .iter()
@@ -466,6 +573,7 @@ pub unsafe extern "C" fn cr_load_agreement(ptr: *const u8, len: usize) -> usize 
                 let v = serde_json::json!({
                     "ok": true, "name": a.name, "packs": packs,
                     "pictures": pictures, "patterns": a.patterns,
+                    "rotation": rotation,
                 });
                 s.agreement = Some(a);
                 v
@@ -645,6 +753,51 @@ mod tests {
         assert!(agreement_grammar(&clash).unwrap_err().contains("glyph"));
         assert!(agreement_grammar(r#"{"name": "Bad Name", "doc": "x"}"#).is_err());
         assert!(agreement_grammar(r#"{"name": "x", "doc": "x", "colour": 1}"#).is_err());
+    }
+
+    /// Call a raw export with `text`, returning what it wrote (copied out
+    /// before the next call).
+    fn call(f: unsafe extern "C" fn(*const u8, usize) -> usize, text: &str) -> String {
+        unsafe {
+            let p = cr_alloc(text.len());
+            std::slice::from_raw_parts_mut(p, text.len()).copy_from_slice(text.as_bytes());
+            let n = f(p, text.len());
+            cr_free(p, text.len());
+            let q = cr_out_ptr();
+            String::from_utf8_lossy(std::slice::from_raw_parts(q, n)).into_owned()
+        }
+    }
+
+    #[test]
+    fn the_session_rotates_by_position() {
+        cr_set_grammar(2);
+        let pack = r#"{"name": "shop", "intents": [{"name": "TILL", "glyph": "🧾", "doc": "x"}]}"#;
+        let a = format!(
+            r#"{{"name": "corner-shop", "doc": "x", "packs": [{pack}], "rotation": {{"block": 1}}}}"#
+        );
+        let r = call(cr_load_agreement, &a);
+        assert!(
+            r.contains("\"ok\":true") && r.contains("\"needs_key\":true"),
+            "{r}"
+        );
+        // No key yet: writing is unchanged (the caller must ask for one).
+        assert_eq!(call(cr_glyph_form, "[TILL]"), "[TILL]");
+        let r = call(cr_set_rotation_key, "the key");
+        assert!(r.contains("\"ok\":true"), "{r}");
+        // The same intent at three positions turns: glyph form in, turned
+        // glyph form out, and decode brings it back to ASCII.
+        let canon = "[🧾]\n[🧾]\n[🧾]";
+        let turned = call(cr_glyph_form, canon);
+        assert!(turned.lines().count() == 3 && turned != canon, "{turned}");
+        assert_eq!(call(cr_decode, &turned), "[TILL]\n[TILL]\n[TILL]");
+        let c = call(cr_check, &turned);
+        assert!(c.contains("\"valid\":true"), "{c}");
+        // Another key reads it differently.
+        call(cr_set_rotation_key, "another key");
+        assert_ne!(call(cr_decode, &turned), "[TILL]\n[TILL]\n[TILL]");
+        // Leaving the agreement drops the rotation.
+        cr_set_grammar(2);
+        assert_eq!(call(cr_decode, "🧾"), "🧾");
     }
 
     #[test]

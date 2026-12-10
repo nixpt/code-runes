@@ -42,6 +42,7 @@ stands for which rune.
 | `glyphs` | Optional. Intent name → the glyph it carries here. Any intent can be given one, core and code included. |
 | `pictures` | Optional. Intent name → a picture for its key (`.svg`, `.png` or `.gif`), relative to the agreement file. Display only: the glyph text stays the glyph. |
 | `patterns` | Optional. Agreed glyph sequences that stand for a rune stream. |
+| `rotation` | Optional. Keyed rotation: `{"block": B}`, and optionally `{"key": "..."}`. |
 
 ## Patterns
 
@@ -110,6 +111,63 @@ glyph 💰 is used by both SALESLINE and REVENUE; free for REVENUE: 🧾 🪙 �
 1 clash(es): these packs can't load together under agreement darjeeling-cafe
 ```
 
+## Rotation
+
+An agreement may carry a keyed **rotation**. Under it, what a glyph means
+depends on its position in the stream: the same 💰 at position 0 and at
+position 1 can name two different runes. Reading needs the agreement (which
+glyphs exist) *and* the key (how they turn). With the agreement but not the
+key, a reader still gets the wrong runes.
+
+```json
+"rotation": {"block": 1}
+```
+
+The key is usually not in the file. Give it with `--rotation-key KEY` or
+`CODE_RUNES_ROTATION_KEY` (or inline as `"rotation": {"key": "..."}`, for a
+throwaway). An agreement with a rotation and no key is an error, not a
+silent fallback.
+
+**The table.** The agreement's grammar in grammar order (core, code, then
+packs in load order), keeping only intents that have a glyph:
+`T = [t0 .. t(n-1)]`. A different pack set is a different table, so it reads
+wrong too.
+
+**The rotation of a position.** Positions count rune lines (and glyph-line
+entries) from 0. With block size `B` (1 to 64, default 1) and `b = p / B`:
+
+```text
+h    = fnv1a64(key)        # 64-bit FNV-1a: h = h * 0x100000001b3, xor byte
+r(p) = splitmix64(h ^ b) mod n
+```
+
+`splitmix64(x)` adds `0x9e3779b97f4a7c15`, then mixes, all 64-bit wrapping:
+`z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9`,
+`z = (z ^ z >> 27) * 0x94d049bb133111eb`, `z ^ (z >> 31)`.
+Test vectors: `fnv1a64("") = 0xcbf29ce484222325`,
+`fnv1a64("foobar") = 0x85944171f73967e8`,
+`splitmix64(0) = 0xe220a8397b1dcdaf`,
+`splitmix64(0x9e3779b97f4a7c15) = 0x6e789e6aa1b965f4`.
+
+**Writing** (`glyphs`, the glyph form): the rune at table index `i`,
+position `p`, shows the glyph of `T[(i + r(p)) mod n]`. **Reading**
+(`unglyph`, `check`, `explain`, the prompt hook, the keyboard's decode): a
+glyph at index `j`, position `p`, is `T[(j - r(p)) mod n]`. Agreed patterns
+turn the same way over the pattern list: pattern `k` at position `p` shows
+as `(k + r(p)) mod m`.
+
+Unchanged: the ASCII form `[REVENUE:...]` and envelopes (machines and logs
+stay readable), field keys and values, and glyph uniqueness (a rotation
+permutes an already unique table).
+
+### Limits
+
+1. **Fields give the rune away.** `[💰:start=…:end=…]` says REVENUE by its
+   keys whatever the glyph is. Rotation hides bare glyph lines, glyph-line
+   entries and patterns; it does not hide a glyph-form line's fields.
+2. **It is obscurity, not security.** A rotor is breakable with samples.
+   For secrecy, encrypt the stream with a real key.
+
 ## In the keyboard
 
 The [rune keyboard](https://nixpt.github.io/code-runes/keyboard.html) has an
@@ -121,7 +179,9 @@ resolve against the site's `agreements/` folder, so `"../packs/cafe.json"` finds
 a shipped pack; a pack can also be written inline, as the object itself. Picture
 paths resolve the same way, and the keys and tape rows show the `<img>` with the
 glyph as `alt`. An agreement with `patterns` lists them under the picker: tap
-one to insert its stream, or type one into **Decode a pattern** to read it.
+one to insert its stream, or type one into **Decode** to read it. An agreement
+with `rotation` shows a **Rotation key** field: the key stays in the browser
+(it is never written into the agreement), and the glyph form and decode use it.
 
 ## Envelopes
 

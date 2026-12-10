@@ -61,10 +61,30 @@ export class Runes {
     return this.withBytes(this.enc.encode(text), (p, n) => this.readOut(this.x.cr_check(p, n)));
   }
 
-  // Expand agreed patterns with the agreement in force: text in, text out.
+  // Expand agreed patterns (and turn a rotation back): text in, text out.
   expand(text) {
+    return this.text(text, this.x.cr_expand);
+  }
+
+  // Read a glyph-form or pattern stream to ASCII under the agreement.
+  decode(text) {
+    return this.text(text, this.x.cr_decode);
+  }
+
+  // Write an ASCII stream as glyph form, turned by the agreement's rotation.
+  glyphForm(text) {
+    return this.text(text, this.x.cr_glyph_form);
+  }
+
+  // Set the rotation key (empty clears it). Returns {ok, block?, error?}.
+  setRotationKey(key) {
+    return this.withBytes(this.enc.encode(key), (p, n) => this.readOut(this.x.cr_set_rotation_key(p, n)));
+  }
+
+  // Call a wasm text function: UTF-8 in, UTF-8 out at cr_out_ptr.
+  text(text, f) {
     return this.withBytes(this.enc.encode(text), (p, n) => {
-      const len = this.x.cr_expand(p, n);
+      const len = f(p, n);
       const q = this.x.cr_out_ptr();
       return this.dec.decode(this.mem().slice(q, q + len));
     });

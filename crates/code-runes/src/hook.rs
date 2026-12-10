@@ -32,7 +32,7 @@
 
 use std::time::Duration;
 
-use rune_grammar::{expand_typed, explain_stream, from_glyphs, Grammar};
+use rune_grammar::{expand_typed, explain_stream, Grammar};
 use serde_json::{json, Value};
 
 use crate::translate::{check, core_text, Translator};
@@ -180,7 +180,7 @@ pub fn reading(
     };
 
     // Runes (ASCII or glyph form): explain them, no model call.
-    let ascii = from_glyphs(g, &crate::packs::expand_patterns(&typed));
+    let ascii = crate::packs::decode_stream_with(g, &typed);
     let (runes, how) = if check(g, &ascii).is_ok() {
         let how = if expanded {
             "written as runes, typed with stand-ins".to_string()

@@ -123,8 +123,10 @@ fare, a ticket. Don't make one for a single question; a core rune
   agreements, never two in one. An agreement can also give an intent a
   `picture` (an `.svg`, `.png` or `.gif`, display only) and agree on glyph
   `patterns`: a line that is exactly a pattern expands to its rune stream.
-  Read with `--agreement FILE` or `CODE_RUNES_AGREEMENT`; see
-  `docs/AGREEMENTS.md`.
+  It can also carry a keyed `rotation`, so a glyph's meaning depends on its
+  position; the key comes from `--rotation-key` or
+  `CODE_RUNES_ROTATION_KEY`, not the file. Read with `--agreement FILE` or
+  `CODE_RUNES_AGREEMENT`; see `docs/AGREEMENTS.md`.
 - `docs/PACKS.md` in the code-runes repo is the full reference.
 
 ## A tool that answers the pack

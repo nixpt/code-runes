@@ -39,6 +39,7 @@ pub mod explain;
 pub mod fsm;
 pub mod glyphs;
 pub mod packfile;
+pub mod rotation;
 pub mod spec;
 
 pub use codec::{

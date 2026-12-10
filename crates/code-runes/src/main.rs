@@ -6,8 +6,7 @@ use code_runes::caison_io::apply_config;
 use code_runes::mcp::{check_stream_budget, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
 use rune_grammar::{
-    chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
-    Envelope,
+    chain_confidence, explain, explain_stream, glyph_line, parse_stream, to_glyphs, Envelope,
 };
 
 const USAGE: &str = "code-runes: rune streams for coding agents
@@ -89,6 +88,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut context = None;
     let mut pack_files: Vec<PathBuf> = Vec::new();
     let mut agreement: Option<PathBuf> = None;
+    let mut rotation_key: Option<String> = None;
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -115,6 +115,9 @@ fn real_main() -> Result<ExitCode, String> {
                     args.next().ok_or("--agreement needs a file")?,
                 ))
             }
+            "--rotation-key" => {
+                rotation_key = Some(args.next().ok_or("--rotation-key needs a value")?)
+            }
             _ => rest.push(a),
         }
     }
@@ -123,14 +126,16 @@ fn real_main() -> Result<ExitCode, String> {
     }
     let one = rest.into_iter().next();
     // core + code + --pack files + $CODE_RUNES_PACKS, fixed for the process.
-    let grammar = code_runes::packs::init(agreement.as_deref(), &pack_files)?;
+    let grammar =
+        code_runes::packs::init_with(agreement.as_deref(), &pack_files, rotation_key.as_deref())?;
     let under = code_runes::packs::agreement_name();
-    // Human-facing commands read the glyph form too.
+    // Human-facing commands read the glyph form too: agreed patterns expand
+    // and a rotation turns the glyphs back.
     let runes = |arg: Option<String>| -> Result<String, String> {
-        // An agreed pattern is a whole line standing for a stream; expand it
-        // before reading the glyph form.
-        let text = code_runes::packs::expand_patterns(&input(arg)?);
-        Ok(from_glyphs(&grammar, &text))
+        Ok(code_runes::packs::decode_stream_with(
+            &grammar,
+            &input(arg)?,
+        ))
     };
     match cmd.as_str() {
         "run" => {
@@ -205,12 +210,25 @@ fn real_main() -> Result<ExitCode, String> {
                 .into_iter()
                 .filter_map(|(_, r)| r.ok())
                 .collect();
+            let rot = code_runes::packs::rotation();
             if full {
-                for op in &ops {
-                    println!("{}", to_glyphs(&g, op).unwrap_or_else(|| op.to_compact()));
-                }
+                let text = ops
+                    .iter()
+                    .map(|op| to_glyphs(&g, op).unwrap_or_else(|| op.to_compact()))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let text = match rot {
+                    Some(r) => r.encode_glyphs(&text),
+                    None => text,
+                };
+                println!("{text}");
             } else {
-                println!("{}", glyph_line(&g, &ops));
+                let line = glyph_line(&g, &ops);
+                let line = match rot {
+                    Some(r) => r.encode_line(&line),
+                    None => line,
+                };
+                println!("{line}");
             }
             Ok(ExitCode::SUCCESS)
         }
