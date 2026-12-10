@@ -39,6 +39,8 @@ A translation passes a case when all three hold:
    and both sides are compared lowercased with `_` read as a space.
 
 Lint notes do not fail a case; they are reported separately.
+`grade.py RUNS.jsonl` applies the rule; `run_command.py` runs a translator
+over every case. Measured results are in [RESULTS.md](RESULTS.md).
 `crates/code-runes/tests/translate_cases.rs` checks that every reference
 passes its own case, and that the rule rejects wrong answers.
 
