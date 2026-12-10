@@ -1,0 +1,118 @@
+//! Agreements: the same glyph means different runes under different
+//! agreements, nothing without one, and never two runes inside one.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use code_runes::packs::read_agreement;
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn agreement(name: &str) -> String {
+    root()
+        .join("agreements")
+        .join(format!("{name}.json"))
+        .display()
+        .to_string()
+}
+
+fn run(args: &[&str]) -> (bool, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_code-runes"))
+        .args(args)
+        .current_dir(root())
+        .env_remove("CODE_RUNES_PACKS")
+        .env_remove("CODE_RUNES_AGREEMENT")
+        .output()
+        .unwrap();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr),
+    )
+}
+
+#[test]
+fn every_shipped_agreement_loads() {
+    let mut n = 0;
+    for e in std::fs::read_dir(root().join("agreements")).unwrap() {
+        let p = e.unwrap().path();
+        if p.extension().is_some_and(|x| x == "json") {
+            let a = read_agreement(&p).unwrap_or_else(|e| panic!("{e}"));
+            let stem = p.file_stem().unwrap().to_str().unwrap();
+            assert_eq!(a.name, stem, "{}: name and file name differ", p.display());
+            code_runes::packs::build_with(Some(&p), &[]).unwrap_or_else(|e| panic!("{e}"));
+            n += 1;
+        }
+    }
+    assert!(n >= 2, "ship at least two agreements");
+}
+
+#[test]
+fn one_glyph_two_agreements_two_meanings() {
+    let (ok, out) = run(&[
+        "unglyph",
+        "--agreement",
+        &agreement("sales-desk"),
+        "[💰:start=2026-11-01:end=2026-11-30]",
+    ]);
+    assert!(ok, "{out}");
+    assert_eq!(out.trim(), "[REVENUE:start=2026-11-01:end=2026-11-30]");
+    let line = "[💰:date=2026-12-10:item=first flush darjeeling tea:qty=16:revenue=INR2880]";
+    let (ok, out) = run(&[
+        "unglyph",
+        "--agreement",
+        &agreement("darjeeling-cafe"),
+        line,
+    ]);
+    assert!(ok, "{out}");
+    assert!(out.starts_with("[SALESLINE:"), "{out}");
+    // Without an agreement the glyph means nothing.
+    let (ok, out) = run(&["check", "[💰:start=2026-11-01:end=2026-11-30]"]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("unknown intent"), "{out}");
+}
+
+#[test]
+fn packs_check_holds_an_agreement_to_one_meaning_per_glyph() {
+    // The cafe agreement gives 💰 to SALESLINE; adding the sales pack,
+    // whose REVENUE is 💰, would give 💰 two meanings.
+    let (ok, out) = run(&[
+        "packs",
+        "check",
+        "--agreement",
+        &agreement("darjeeling-cafe"),
+        "packs/sales.json",
+    ]);
+    assert!(!ok, "{out}");
+    assert!(out.contains("glyph 💰 is used by both"), "{out}");
+    assert!(out.contains("under agreement darjeeling-cafe"), "{out}");
+    let (ok, out) = run(&[
+        "packs",
+        "check",
+        "--agreement",
+        &agreement("darjeeling-cafe"),
+    ]);
+    assert!(ok, "{out}");
+}
+
+#[test]
+fn an_envelope_is_read_under_its_own_agreement() {
+    let env = r#"{"id":"m1","from":{"name":"till"},"runes":"[REVENUE:start=2026-11-01:end=2026-11-30]","confidence":0.9,"agreement":"sales-desk"}"#;
+    let dir = std::env::temp_dir().join(format!("cr-agree-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("m.jsonl");
+    std::fs::write(&f, env).unwrap();
+    let f = f.display().to_string();
+    let (ok, out) = run(&["envelope", "--agreement", &agreement("sales-desk"), &f]);
+    assert!(ok, "{out}");
+    let (ok, out) = run(&["envelope", "--agreement", &agreement("darjeeling-cafe"), &f]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("written under agreement sales-desk, read under darjeeling-cafe"),
+        "{out}"
+    );
+    let (ok, out) = run(&["envelope", &f]);
+    assert!(!ok, "{out}");
+    std::fs::remove_dir_all(&dir).ok();
+}

@@ -1,0 +1,9 @@
+{
+  "name": "darjeeling-cafe",
+  "doc": "A cafe's till and pantry: 💰 is one item's takings, 🌱 asks what stock is fresh",
+  "packs": ["../packs/cafe.json"],
+  "glyphs": {
+    "SALESLINE": "💰",
+    "STOCKCHECK": "🌱"
+  }
+}

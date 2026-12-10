@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use code_runes::caison_io::apply_config;
@@ -25,6 +25,7 @@ usage:
   code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
   code-runes packs check [FILE...]                         can these packs load together? every clash, with free glyphs
+                                                           (with --agreement: that agreement, plus FILEs)
 
 STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
 explain and glyphs also accept the glyph form ([🔍️:target=x] for [SEARCH:target=x]).
@@ -32,7 +33,12 @@ The config file is CAISON; without --config, ROOT/code-runes.caison is used if p
 
 --pack FILE (any command, repeatable) adds a domain pack to the grammar: a JSON file
 of intents and typed fields (see docs/PACKS.md). CODE_RUNES_PACKS=a.json:b.json does
-the same for every run, the hook and the MCP server included.";
+the same for every run, the hook and the MCP server included.
+
+--agreement FILE (any command) reads glyphs under an agreement: the packs both
+sides loaded and which glyph means which rune (see docs/AGREEMENTS.md). One glyph
+can mean different runes in two agreements, never two runes in one.
+CODE_RUNES_AGREEMENT=FILE does the same for every run.";
 
 fn main() -> ExitCode {
     match real_main() {
@@ -82,6 +88,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut max_runes = None;
     let mut context = None;
     let mut pack_files: Vec<PathBuf> = Vec::new();
+    let mut agreement: Option<PathBuf> = None;
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -103,15 +110,21 @@ fn real_main() -> Result<ExitCode, String> {
             }
             "--context" => context = Some(args.next().ok_or("--context needs a value")?),
             "--pack" => pack_files.push(PathBuf::from(args.next().ok_or("--pack needs a file")?)),
+            "--agreement" => {
+                agreement = Some(PathBuf::from(
+                    args.next().ok_or("--agreement needs a file")?,
+                ))
+            }
             _ => rest.push(a),
         }
     }
     if cmd == "packs" {
-        return packs_cmd(&rest, &pack_files);
+        return packs_cmd(&rest, agreement.as_deref(), &pack_files);
     }
     let one = rest.into_iter().next();
     // core + code + --pack files + $CODE_RUNES_PACKS, fixed for the process.
-    let grammar = code_runes::packs::init(&pack_files)?;
+    let grammar = code_runes::packs::init(agreement.as_deref(), &pack_files)?;
+    let under = code_runes::packs::agreement_name();
     // Human-facing commands read the glyph form too.
     let runes =
         |arg: Option<String>| -> Result<String, String> { Ok(from_glyphs(&grammar, &input(arg)?)) };
@@ -261,6 +274,17 @@ fn real_main() -> Result<ExitCode, String> {
                         continue;
                     }
                 };
+                if env.agreement.as_deref() != under {
+                    println!(
+                        "line {}: {}: written under agreement {}, read under {}: load the same agreement (--agreement FILE)",
+                        n + 1,
+                        env.id,
+                        env.agreement.as_deref().unwrap_or("(none)"),
+                        under.unwrap_or("(none)")
+                    );
+                    failed = true;
+                    continue;
+                }
                 match env.check(&g) {
                     Ok(ops) => {
                         println!("{} from {} ({:.2}):", env.id, env.from.name, env.confidence);
@@ -365,7 +389,11 @@ const SPARE_GLYPHS: &[&str] = &[
 ];
 
 /// `code-runes packs check [FILE...]`: load nothing, report everything.
-fn packs_cmd(rest: &[String], pack_files: &[PathBuf]) -> Result<ExitCode, String> {
+fn packs_cmd(
+    rest: &[String],
+    agreement: Option<&Path>,
+    pack_files: &[PathBuf],
+) -> Result<ExitCode, String> {
     let (sub, files) = rest
         .split_first()
         .ok_or("packs needs a subcommand: check")?;
@@ -374,25 +402,26 @@ fn packs_cmd(rest: &[String], pack_files: &[PathBuf]) -> Result<ExitCode, String
             "unknown packs subcommand {sub:?} (try: packs check FILE...)"
         ));
     }
-    let mut packs: Vec<&'static rune_grammar::Pack> =
-        rune_grammar::Grammar::core_and_code().packs().to_vec();
-    let builtin = packs.len();
-    let paths = files
+    let files: Vec<PathBuf> = files
         .iter()
         .map(PathBuf::from)
         .chain(pack_files.iter().cloned())
-        .chain(code_runes::packs::env_pack_files());
-    for p in paths {
-        packs.push(code_runes::packs::read_pack(&p)?);
+        .collect();
+    let (packs, name) = code_runes::packs::gather(agreement, &files)?;
+    if name.is_none() && packs.len() == rune_grammar::Grammar::core_and_code().packs().len() {
+        return Err(
+            "packs check needs pack files or an agreement (arguments, --pack, --agreement, or the env)"
+                .into(),
+        );
     }
-    if packs.len() == builtin {
-        return Err("packs check needs pack files (arguments, --pack or $CODE_RUNES_PACKS)".into());
-    }
+    let under = name
+        .map(|n| format!(" under agreement {n}"))
+        .unwrap_or_default();
     let clashes = rune_grammar::pack_clashes(&packs);
     let intents: usize = packs.iter().map(|p| p.intents.len()).sum();
     if clashes.is_empty() {
         println!(
-            "ok: {} packs, {intents} intents load together (core and code included)",
+            "ok: {} packs, {intents} intents load together{under} (core and code included)",
             packs.len()
         );
         return Ok(ExitCode::SUCCESS);
@@ -414,7 +443,7 @@ fn packs_cmd(rest: &[String], pack_files: &[PathBuf]) -> Result<ExitCode, String
         }
     }
     println!(
-        "{} clash(es): these packs can't load together",
+        "{} clash(es): these packs can't load together{under}",
         clashes.len()
     );
     Ok(ExitCode::from(1))

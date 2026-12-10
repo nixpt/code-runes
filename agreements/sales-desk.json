@@ -1,0 +1,5 @@
+{
+  "name": "sales-desk",
+  "doc": "A sales team's reports: 💰 is revenue for a period",
+  "packs": ["../packs/sales.json"]
+}

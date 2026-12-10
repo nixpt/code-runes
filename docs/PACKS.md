@@ -118,6 +118,10 @@ It lists repeated names, names that prefix another, and repeated glyphs
 (`U+FE0F` ignored), against core and code too, and offers free glyphs. Pick
 one that reads right; the offer only says it's free. It exits 1 on any clash.
 
+Glyphs only have to be unique among packs loaded together. To give one glyph
+different meanings in different settings, write an agreement:
+see [AGREEMENTS.md](AGREEMENTS.md).
+
 ## Tools
 
 A pack can come with a tool that answers its requests. The tool is
