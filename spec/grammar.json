@@ -359,7 +359,7 @@
             }
           ],
           "fixed": [],
-          "glyph": null,
+          "glyph": "📖️",
           "name": "READ",
           "role": "read",
           "stems": [
@@ -410,7 +410,7 @@
             "scope",
             "max"
           ],
-          "glyph": null,
+          "glyph": "🔦️",
           "name": "GREP",
           "role": "read",
           "stems": []
@@ -463,7 +463,7 @@
             "kind",
             "scope"
           ],
-          "glyph": null,
+          "glyph": "📍️",
           "name": "DEF",
           "role": "read",
           "stems": []
@@ -503,7 +503,7 @@
             "scope",
             "max"
           ],
-          "glyph": null,
+          "glyph": "🔗️",
           "name": "REFS",
           "role": "read",
           "stems": []
@@ -554,7 +554,7 @@
             "depth",
             "max"
           ],
-          "glyph": null,
+          "glyph": "🗂️",
           "name": "LIST",
           "role": "read",
           "stems": []
@@ -573,7 +573,7 @@
             }
           ],
           "fixed": [],
-          "glyph": null,
+          "glyph": "🗺️",
           "name": "OUTLINE",
           "role": "read",
           "stems": [
@@ -609,7 +609,7 @@
             "span",
             "action"
           ],
-          "glyph": null,
+          "glyph": "✏️",
           "name": "EDIT",
           "role": "write",
           "stems": []
@@ -645,7 +645,7 @@
           "fixed": [
             "runner"
           ],
-          "glyph": null,
+          "glyph": "🧪️",
           "name": "TEST",
           "role": "shell",
           "stems": [
@@ -694,7 +694,7 @@
             "repo",
             "done_when"
           ],
-          "glyph": null,
+          "glyph": "📝️",
           "name": "WORK",
           "role": "message",
           "stems": [
@@ -766,7 +766,7 @@
             "tests",
             "gate"
           ],
-          "glyph": null,
+          "glyph": "📨️",
           "name": "REPORT",
           "role": "message",
           "stems": [

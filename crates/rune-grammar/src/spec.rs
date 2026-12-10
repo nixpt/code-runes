@@ -415,14 +415,14 @@ pub static CODE: Pack = Pack {
     intents: &[
         IntentSpec {
             name: "READ",
-            glyph: None,
+            glyph: Some("\u{1F4D6}\u{FE0F}"),
             role: Role::Read,
             doc: "Read up to 12 files or line spans in one op",
             fields: &[list("span", "spans", 1, Span)],
         },
         IntentSpec {
             name: "GREP",
-            glyph: None,
+            glyph: Some("\u{1F526}\u{FE0F}"),
             role: Role::Read,
             doc: "Find lines matching a regex, optionally limited by glob and scope",
             fields: &[
@@ -434,7 +434,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "DEF",
-            glyph: None,
+            glyph: Some("\u{1F4CD}\u{FE0F}"),
             role: Role::Read,
             doc: "Find where a symbol is defined",
             fields: &[
@@ -445,7 +445,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "REFS",
-            glyph: None,
+            glyph: Some("\u{1F517}\u{FE0F}"),
             role: Role::Read,
             doc: "Find whole-word uses of a symbol",
             fields: &[
@@ -456,7 +456,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "LIST",
-            glyph: None,
+            glyph: Some("\u{1F5C2}\u{FE0F}"),
             role: Role::Read,
             doc: "List files under a directory, optionally filtered by glob",
             fields: &[
@@ -468,14 +468,14 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "OUTLINE",
-            glyph: None,
+            glyph: Some("\u{1F5FA}\u{FE0F}"),
             role: Role::Read,
             doc: "List the definitions in each file, with line numbers",
             fields: &[list("path", "paths", 1, Path)],
         },
         IntentSpec {
             name: "EDIT",
-            glyph: None,
+            glyph: Some("\u{270F}\u{FE0F}"),
             role: Role::Write,
             doc: "Name an edit site; the agent's own edit tool performs it",
             fields: &[
@@ -491,7 +491,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "TEST",
-            glyph: None,
+            glyph: Some("\u{1F9EA}\u{FE0F}"),
             role: Role::Shell,
             doc: "Name tests to run; the agent's own shell tool runs them",
             fields: &[
@@ -507,7 +507,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "WORK",
-            glyph: None,
+            glyph: Some("\u{1F4DD}\u{FE0F}"),
             role: Role::Message,
             doc: "A work order that points: ticket, repo, files, done condition",
             fields: &[
@@ -519,7 +519,7 @@ pub static CODE: Pack = Pack {
         },
         IntentSpec {
             name: "REPORT",
-            glyph: None,
+            glyph: Some("\u{1F4E8}\u{FE0F}"),
             role: Role::Message,
             doc: "A work report, one fact per field",
             fields: &[

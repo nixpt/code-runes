@@ -35,6 +35,7 @@ pub mod codec;
 pub mod envelope;
 pub mod explain;
 pub mod fsm;
+pub mod glyphs;
 pub mod spec;
 
 pub use codec::{
@@ -44,6 +45,7 @@ pub use codec::{
 pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
+pub use glyphs::{from_glyphs, to_glyphs};
 pub use spec::{
     Field, IntentSpec, Kind, Pack, Role, ValueClass, CODE, CODE_TOKEN_MAX, CORE, MAX_PARAMS,
 };

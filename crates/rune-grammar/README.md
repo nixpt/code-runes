@@ -40,7 +40,9 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
   when `is_done()`.
 - `lint`: canonical form above the grammar (field order, required fields,
   value kinds).
-- `glyph_line`: an optional rendering for people.
+- `glyph_line`: an optional rendering for people. `to_glyphs` and
+  `from_glyphs` convert losslessly between a stream and its glyph form
+  (`[📍️:symbol=parse_line]`).
 - `envelope`: `Envelope` puts a sender, a confidence and a context around
   a stream; `chain_confidence` takes the weakest link of a chain.
 - `explain` / `explain_stream`: one plain-English sentence per rune, for

@@ -6,7 +6,8 @@ use code_runes::caison_io::apply_config;
 use code_runes::mcp::{check_stream, order_text, serve};
 use code_runes::{render, run_stream, Config, Status};
 use rune_grammar::{
-    chain_confidence, explain, explain_stream, glyph_line, parse_stream, Envelope, Grammar,
+    chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
+    Envelope, Grammar,
 };
 
 const USAGE: &str = "code-runes: rune streams for coding agents
@@ -16,12 +17,14 @@ usage:
   code-runes check [STREAM|-]                              validate + lint, canonical forms
   code-runes spec [--json]                                 print the grammar
   code-runes order FILE                                    CAISON order -> rune stream
-  code-runes glyphs [STREAM|-]                             optional glyph line for humans
+  code-runes glyphs [--full] [STREAM|-]                    glyph line; --full: the whole stream in glyph form
+  code-runes unglyph [STREAM|-]                            glyph form -> ASCII compact stream
   code-runes explain [--json] [STREAM|-]                   runes -> plain English, one sentence per rune
   code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
-STREAM is rune text, one op per line; '-' or nothing reads stdin.
+STREAM is rune text, one op per line; '-' or nothing reads stdin. run, check,
+explain and glyphs also accept the glyph form ([🔍️:target=x] for [SEARCH:target=x]).
 The config file is CAISON; without --config, ROOT/code-runes.caison is used if present.";
 
 fn main() -> ExitCode {
@@ -67,20 +70,26 @@ fn real_main() -> Result<ExitCode, String> {
     let mut root = None;
     let mut cfg_file = None;
     let mut json = false;
+    let mut full = false;
     let mut rest = Vec::new();
     while let Some(a) = args.next() {
         match a.as_str() {
             "--root" => root = Some(args.next().ok_or("--root needs a value")?),
             "--config" => cfg_file = Some(args.next().ok_or("--config needs a value")?),
             "--json" => json = true,
+            "--full" => full = true,
             _ => rest.push(a),
         }
     }
     let one = rest.into_iter().next();
+    // Human-facing commands read the glyph form too.
+    let runes = |arg: Option<String>| -> Result<String, String> {
+        Ok(from_glyphs(&Grammar::core_and_code(), &input(arg)?))
+    };
     match cmd.as_str() {
         "run" => {
             let cfg = config(root, cfg_file)?;
-            let results = run_stream(&cfg, &input(one)?);
+            let results = run_stream(&cfg, &runes(one)?);
             print!("{}", render(&results));
             let failed = results.iter().any(|r| r.status == Status::Error);
             Ok(if failed {
@@ -90,7 +99,7 @@ fn real_main() -> Result<ExitCode, String> {
             })
         }
         "check" => {
-            let (out, ok) = check_stream(&input(one)?);
+            let (out, ok) = check_stream(&runes(one)?);
             print!("{out}");
             Ok(if ok {
                 ExitCode::SUCCESS
@@ -145,16 +154,42 @@ fn real_main() -> Result<ExitCode, String> {
         }
         "glyphs" => {
             let g = Grammar::core_and_code();
-            let ops: Vec<_> = parse_stream(&g, &input(one)?)
+            let ops: Vec<_> = parse_stream(&g, &runes(one)?)
                 .into_iter()
                 .filter_map(|(_, r)| r.ok())
                 .collect();
-            println!("{}", glyph_line(&g, &ops));
+            if full {
+                for op in &ops {
+                    println!("{}", to_glyphs(&g, op).unwrap_or_else(|| op.to_compact()));
+                }
+            } else {
+                println!("{}", glyph_line(&g, &ops));
+            }
             Ok(ExitCode::SUCCESS)
+        }
+        "unglyph" => {
+            let g = Grammar::core_and_code();
+            let text = runes(one)?;
+            print!("{text}");
+            if !text.is_empty() && !text.ends_with('\n') {
+                println!();
+            }
+            let bad: Vec<String> = parse_stream(&g, &text)
+                .into_iter()
+                .filter_map(|(n, r)| r.err().map(|e| format!("line {n}: {e}")))
+                .collect();
+            for b in &bad {
+                eprintln!("{b}");
+            }
+            Ok(if bad.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
         }
         "explain" => {
             let g = Grammar::core_and_code();
-            let lines = explain_stream(&g, &input(one)?);
+            let lines = explain_stream(&g, &runes(one)?);
             if json {
                 for l in &lines {
                     let v = serde_json::json!({"line": l.line, "ok": l.ok, "text": l.text});
