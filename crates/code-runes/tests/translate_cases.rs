@@ -117,3 +117,27 @@ fn grading_rejects_wrong_answers() {
     );
     assert!(grade(&g, &case, "").is_err(), "empty");
 }
+
+#[test]
+fn references_round_trip_through_glyph_form() {
+    let Ok(text) = std::fs::read_to_string(CASES) else {
+        return;
+    };
+    let g = Grammar::core_and_code();
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        let case: Value = serde_json::from_str(line).unwrap();
+        let reference = case["reference"].as_str().unwrap();
+        let glyph: Vec<String> = parse_stream(&g, reference)
+            .into_iter()
+            .map(|(_, r)| rune_grammar::to_glyphs(&g, &r.unwrap()).unwrap())
+            .collect();
+        let glyph = glyph.join("\n");
+        assert_ne!(glyph, reference, "{}: no glyph used", case["id"]);
+        assert_eq!(
+            rune_grammar::from_glyphs(&g, &glyph),
+            reference,
+            "{}",
+            case["id"]
+        );
+    }
+}

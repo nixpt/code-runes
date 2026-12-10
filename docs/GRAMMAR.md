@@ -127,8 +127,37 @@ finite.
 ## Glyph line
 
 `glyph_line` renders a stream as the intents' glyphs joined by arrows, for
-people reading along. It is optional output only: nothing needs to read or
-write glyphs, and code-pack intents have no glyph.
+people reading along.
+
+## Glyph form
+
+Every core and code-pack intent has a glyph. The glyph form of a rune puts
+the glyph where the intent name goes and leaves the fields alone:
+
+```text
+[DEF:symbol=parse_line:kind=fn]      [📍️:symbol=parse_line:kind=fn]
+[SEARCH:target=coffee_shop]          [🔍️:target=coffee_shop]
+```
+
+`to_glyphs` writes it and `from_glyphs` turns it back into the ASCII
+stream byte for byte; on the command line, `code-runes glyphs --full` and
+`code-runes unglyph`. A glyph reads with or without its trailing U+FE0F.
+`run`, `check`, `explain` and `glyphs` accept the glyph form as input.
+
+The ASCII compact stream stays the only format the parser, the FSM, the
+MCP server and grammar-confined decoding read. The glyph form is for
+people: it is not shorter for a model. In the Llama 3.2 and Qwen 3.6
+tokenizers an intent name costs 1 to 3 tokens and its emoji 2 to 4, so the
+glyph form of a stream is a few tokens longer than the ASCII form. That is
+also why keys and values stay ASCII.
+
+| Code rune | Glyph | | Code rune | Glyph |
+|---|---|---|---|---|
+| `READ` | 📖️ | | `OUTLINE` | 🗺️ |
+| `GREP` | 🔦️ | | `EDIT` | ✏️ |
+| `DEF` | 📍️ | | `TEST` | 🧪️ |
+| `REFS` | 🔗️ | | `WORK` | 📝️ |
+| `LIST` | 🗂️ | | `REPORT` | 📨️ |
 
 ## Adding a pack
 

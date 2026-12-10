@@ -897,13 +897,18 @@ mod tests {
     #[test]
     fn glyph_line_uses_glyphs_then_names() {
         let g = Grammar::core_and_code();
-        let ops: Vec<Op> = ["[RECALL:key=k]", "[READ:span0=a.rs]", "[ASK:question=q]"]
+        let mut ops: Vec<Op> = ["[RECALL:key=k]", "[READ:span0=a.rs]", "[ASK:question=q]"]
             .iter()
             .map(|l| parse_line(&g, l).unwrap())
             .collect();
+        // An intent the grammar does not know renders as its name.
+        ops.push(Op {
+            intent: "LATER".into(),
+            params: vec![],
+        });
         assert_eq!(
             glyph_line(&g, &ops),
-            "\u{1F4BE}\u{FE0F} \u{2192} READ \u{2192} \u{2753}"
+            "\u{1F4BE}\u{FE0F} \u{2192} \u{1F4D6}\u{FE0F} \u{2192} \u{2753} \u{2192} LATER"
         );
     }
 
