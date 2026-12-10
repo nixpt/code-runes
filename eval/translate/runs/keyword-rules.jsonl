@@ -1,0 +1,55 @@
+{"id": "h01", "runes": "[VERIFY:claim=sync channel]"}
+{"id": "h02", "runes": "ERROR: Translation error: Could not detect intent in: merge 224 and 225"}
+{"id": "h03", "runes": "ERROR: Translation error: Could not detect intent in: what's the status?"}
+{"id": "h04", "runes": "ERROR: Translation error: Could not detect intent in: look into the disk usage"}
+{"id": "h05", "runes": "ERROR: Translation error: Could not detect intent in: can you diff the two branches"}
+{"id": "h06", "runes": "ERROR: Translation error: Could not detect intent in: let's close the session"}
+{"id": "h07", "runes": "ERROR: Translation error: Could not detect intent in: rebuild the desktop app"}
+{"id": "h08", "runes": "ERROR: Translation error: Could not detect intent in: remove the reviewer's worktrees, both PRs merged"}
+{"id": "h09", "runes": "ERROR: Translation error: Could not detect intent in: how much context window can we push on this model on the pod?"}
+{"id": "h10", "runes": "ERROR: Translation error: Could not detect intent in: file the copy_f32 bug"}
+{"id": "h11", "runes": "ERROR: Translation error: Could not detect intent in: see how it was set up from past sessions"}
+{"id": "h12", "runes": "[VERIFY:claim=if engine supports smaller model its base]"}
+{"id": "h13", "runes": "[COMPARE:subject0=runes glyphs design system's glyphs see if they should converge]"}
+{"id": "h14", "runes": "[CREATE:pattern=list kernels compiler needs real model]"}
+{"id": "h15", "runes": "[CREATE:pattern=let's it now then merge take it pod testing]"}
+{"id": "h16", "runes": "ERROR: Translation error: Could not detect intent in: what did the agent say"}
+{"id": "h17", "runes": "ERROR: Translation error: Could not detect intent in: where is the function parse_line defined?"}
+{"id": "h18", "runes": "[SEARCH:target=every use max_params crates]"}
+{"id": "h19", "runes": "[SEARCH:target=rust files todo comments]"}
+{"id": "h20", "runes": "[EXECUTE:task=cargo tests:async=false]"}
+{"id": "h21", "runes": "ERROR: Translation error: Could not detect intent in: why is the browser burning through CPU"}
+{"id": "h22", "runes": "ERROR: Translation error: Could not detect intent in: pause, let's pick this up later"}
+{"id": "h23", "runes": "ERROR: Translation error: Could not detect intent in: give the pod to the reviewer agent"}
+{"id": "h24", "runes": "[VERIFY:claim=this project]"}
+{"id": "h25", "runes": "[SUMMARIZE:input0=open prs focusing what's blocked]"}
+{"id": "h26", "runes": "[RECALL:key=pod uses its own ssh key]"}
+{"id": "h27", "runes": "[PLAN:goal=migration: back up move data it then delete old copy]"}
+{"id": "h28", "runes": "ERROR: Translation error: Could not detect intent in: is the gate green on PR 47?"}
+{"id": "h29", "runes": "ERROR: Translation error: Could not detect intent in: read lines 10 to 40 of src/main.rs"}
+{"id": "h30", "runes": "ERROR: Translation error: Could not detect intent in: outline src/lib.rs and src/fsm.rs"}
+{"id": "h31", "runes": "ERROR: Translation error: Could not detect intent in: list the files in the crates directory"}
+{"id": "h32", "runes": "ERROR: Translation error: Could not detect intent in: replace lines 3 to 9 of src/lib.rs"}
+{"id": "h33", "runes": "ERROR: Translation error: Could not detect intent in: yes"}
+{"id": "h34", "runes": "ERROR: Translation error: Could not detect intent in: go with your recommendation"}
+{"id": "h35", "runes": "ERROR: Translation error: Could not detect intent in: should we keep the old API or break it for 0.2?"}
+{"id": "h36", "runes": "[CREATE:pattern=why did fail server]"}
+{"id": "h37", "runes": "[REASON:method=logical_inference]"}
+{"id": "h38", "runes": "ERROR: Translation error: Could not detect intent in: write a release note for 0.2, short and in plain words"}
+{"id": "h39", "runes": "ERROR: Translation error: Could not detect intent in: send the gate result to the lead agent"}
+{"id": "h40", "runes": "[SEARCH:target=docs trusted publishing]"}
+{"id": "b01", "runes": "[EXECUTE:task=gate (fmt clippy -d warnings tests) report ready head sha:async=false]"}
+{"id": "b02", "runes": "ERROR: Translation error: Could not detect intent in: Ticket KRN-59: audit the rmsnorm kernel's performance. Done when a perf gate exists in scripts/gpu-test.sh."}
+{"id": "b03", "runes": "[SEARCH:target=read lines 1-80 crates/core/src/lib rs where grammar defined before changing anything]"}
+{"id": "b04", "runes": "ERROR: Translation error: Could not detect intent in: Report: commit 3f2a9c1 on branch feat/explain, 44 tests passed, gate green."}
+{"id": "b05", "runes": "[EXECUTE:task=not merge open pr wait captain's word:async=false]"}
+{"id": "b06", "runes": "[SUMMARIZE:input0=session transcript focusing decisions]"}
+{"id": "b07", "runes": "[VERIFY:claim=head main tree equals gated tree]"}
+{"id": "b08", "runes": "[COMPARE:subject0=confined unconfined runs validity intent accuracy]"}
+{"id": "b09", "runes": "[PLAN:goal=plan: rebase main re-run gate push then post ready]"}
+{"id": "b10", "runes": "[RECALL:key=numerics rule lane's decisions]"}
+{"id": "b11", "runes": "[SEARCH:target=src/ calls unwrap()]"}
+{"id": "b12", "runes": "ERROR: Translation error: Could not detect intent in: Insert the new module declaration at line 35 of src/lib.rs."}
+{"id": "b13", "runes": "[ASK:question=lead which ticket take next]"}
+{"id": "b14", "runes": "[EXECUTE:task=python tests tests/test_api py:async=false]"}
+{"id": "b15", "runes": "[REFLECT:subject=why last two dispatches died turn limit:question=What did I learn?]"}
