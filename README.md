@@ -1,5 +1,8 @@
 # code-runes
 
+[![crates.io](https://img.shields.io/crates/v/code-runes.svg)](https://crates.io/crates/code-runes)
+[![docs.rs](https://img.shields.io/docsrs/rune-grammar)](https://docs.rs/rune-grammar)
+
 **[Try it in your browser](https://nixpt.github.io/code-runes/)**: check runes as you
 type, or watch a small model write them, with nothing to install.
 
@@ -190,12 +193,10 @@ model's reports for them are in [docs/DEMO.md](docs/DEMO.md).
 Install the binary (it lands in `~/.cargo/bin`, which must be on `PATH`):
 
 ```sh
-cargo install --git https://github.com/nixpt/code-runes code-runes
+cargo install code-runes                  # from crates.io
 cargo install --path crates/code-runes    # or from a checkout
 code-runes --help
 ```
-
-Once the crates are released, `cargo install code-runes` installs from crates.io.
 
 ### Claude Code
 
