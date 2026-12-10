@@ -27,9 +27,9 @@ code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospac
 header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;justify-content:space-between;max-width:1280px;margin:0 auto}
 h1{font:700 clamp(30px,4vw,44px)/1.05 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
 header p{margin:0;color:var(--soft);max-width:60ch}
-.wrap{display:grid;gap:20px;padding:12px max(4vw,16px) 40px;max-width:1280px;margin:0 auto;grid-template-areas:"out" "kb" "ed"}
-@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"kb out" "kb ed";align-items:start}.kb{position:sticky;top:12px}}
-.out{grid-area:out}.kb{grid-area:kb}.ed{grid-area:ed}
+.wrap{display:grid;gap:20px;padding:12px max(4vw,16px) 40px;max-width:1280px;margin:0 auto;grid-template-areas:"out" "kb" "ed" "gb"}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"kb out" "kb ed" "kb gb";align-items:start}.kb{position:sticky;top:12px}}
+.out{grid-area:out}.kb{grid-area:kb}.ed{grid-area:ed}.gb{grid-area:gb}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 h2{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 10px}
 .case{background:var(--case);border-radius:22px;padding:clamp(12px,2vw,20px);box-shadow:0 10px 0 var(--edge),0 18px 30px -18px #000a}
@@ -37,7 +37,13 @@ h2{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:0 0 10px}
 .group h3{margin:0 0 8px;font:600 13px/1 Inter,sans-serif;color:#dfe3ff}
 .keys{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(74px,1fr))}
 .key{appearance:none;border:0;border-radius:12px;background:var(--cap);color:var(--capink);min-height:68px;padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;box-shadow:inset 0 -5px 0 #0002,0 2px 0 #0004;transition:transform .06s,box-shadow .06s;font:inherit}
-.key .g{font-size:26px;line-height:1}
+.key .g{font-size:26px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+.key img.g,.tape img.gl,.g-inline img{width:1em;height:1em;object-fit:contain;vertical-align:-.12em}
+@keyframes glyph-in{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@keyframes cap-pop{from{transform:translateY(3px)}to{transform:none}}
+.key:active .g{animation:cap-pop .18s ease-out}
+.glyph-anim{animation:glyph-in .22s ease-out}
+.asset[data-animated=true]{/* a GIF animates on its own; nothing to add */}
 .key .n{font:600 11px/1 "JetBrains Mono",monospace;letter-spacing:.02em}
 .key.code{background:var(--cap2)}
 .key.gesture{background:var(--hot);color:#1a0a00;min-height:60px}
@@ -82,7 +88,15 @@ pre.copy{margin:10px 0;padding:12px;background:var(--bg);border:1px solid var(--
 .toast.on{opacity:1}
 footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--soft);font-size:14px}
 @media(max-width:600px){.tape li{grid-template-columns:2em minmax(0,1fr)}.tape .act{grid-column:2}}
-@media(prefers-reduced-motion:reduce){.key,.toast{transition:none}}
+@media(prefers-reduced-motion:reduce){.key,.toast{transition:none}*{animation:none!important}}
+select,input[type=text],input[type=URL]{font:14px "JetBrains Mono",monospace;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:40px}
+#gb-json{width:100%;font:13px/1.4 "JetBrains Mono",monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical}
+.gb-panel .row{margin:0 0 10px}
+.gb-panel .tape li{grid-template-columns:2.6em minmax(0,1fr) auto}
+.gb-panel .tape .gl{font-size:22px}
+.gb-panel .tape code{font-size:13px}
+.gb-panel .empty{border:0;background:none;display:block;padding:4px 2px}
+#gb-decoded:empty{display:none}
 </style>
 </head>
 <body>
@@ -117,6 +131,42 @@ footer{padding:0 max(4vw,16px) 32px;max-width:1280px;margin:0 auto;color:var(--s
       <div class="group"><h3>Core intents</h3><div class="keys" id="k-core"></div></div>
       <div class="group"><h3>Code pack</h3><div class="keys" id="k-code"></div></div>
     </div>
+  </section>
+
+  <section class="ed panel gb-panel gb" id="glyphbook" aria-labelledby="gb-h">
+    <h2 id="gb-h">Glyph book</h2>
+    <p class="doc">The grammar gives every intent its glyph. Here you and an agent can agree on a different look or meaning: the same emoji may mean one thing to you and another to me. The book is your shared memory, kept in this browser; export it to share it. Empty book, standard language.</p>
+    <div class="row">
+      <select id="gb-intent" aria-label="Intent"></select>
+      <input id="gb-glyph" aria-label="Glyph" placeholder="glyph" size="3" autocomplete="off">
+      <select id="gb-type" aria-label="Asset type">
+        <option value="emoji">emoji</option>
+        <option value="svg">svg</option>
+        <option value="png">png</option>
+        <option value="gif">gif</option>
+      </select>
+      <input id="gb-src" aria-label="Asset URL" placeholder="asset URL (optional)" autocomplete="off">
+      <button type="button" class="b sm" id="gb-set">Set</button>
+      <button type="button" class="b sm" id="gb-reset">Reset</button>
+    </div>
+    <div class="row">
+      <input id="gb-cglyph" aria-label="Custom glyph pattern" placeholder="glyph pattern, e.g. 🦐🌻" autocomplete="off">
+      <input id="gb-cmean" aria-label="Meaning" placeholder="what it means" autocomplete="off">
+      <button type="button" class="b sm" id="gb-cadd">Agree</button>
+    </div>
+    <ul class="tape" id="gb-custom"></ul>
+    <div class="field">
+      <label for="gb-decode">Decode <span class="hint">, a glyph line or pattern, read with this book</span></label>
+      <input type="text" id="gb-decode" placeholder="[✅️:claim=build is green]" autocomplete="off" spellcheck="false">
+    </div>
+    <pre class="preview mono" id="gb-decoded"></pre>
+    <div class="row">
+      <button type="button" class="b sm" id="gb-export">Export</button>
+      <button type="button" class="b sm" id="gb-apply">Apply</button>
+      <button type="button" class="b sm" id="gb-clear">Clear book</button>
+    </div>
+    <textarea id="gb-json" rows="4" aria-label="Glyph book JSON" spellcheck="false" placeholder="Exported glyph book JSON appears here; paste one and press Apply."></textarea>
+    <p class="status" id="gb-status"></p>
   </section>
 
   <section class="ed panel" id="editor" aria-labelledby="ed-h">

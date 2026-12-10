@@ -8,7 +8,9 @@
   "scripts": {
     "build": "sh build.sh",
     "serve": "node serve.mjs",
-    "test": "node test/headless.mjs"
+    "test": "node test/headless.mjs",
+    "test:glyphs": "node test/glyphs-check.mjs",
+    "test:keyboard": "node test/keyboard-check.mjs"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2"

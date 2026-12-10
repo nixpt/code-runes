@@ -103,6 +103,55 @@ try {
   await page.waitForFunction(() => document.querySelectorAll(".key[data-intent]").length > 0);
   expect((await copyText()).split("\n").length === 2, "stream kept across reload", await copyText());
 
+  // Glyph book: the grammar's glyph is the default, an override changes the
+  // key and decodes, an agreed pattern is memory, and the book survives a
+  // reload and a clear/apply round trip.
+  const defGlyph = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => e.textContent);
+  expect(defGlyph.includes("🔍"), "default key glyph comes from the grammar", defGlyph);
+
+  await page.select("#gb-intent", "SEARCH");
+  await page.$eval("#gb-glyph", (i) => (i.value = ""));
+  await page.type("#gb-glyph", "🔎");
+  await press("#gb-set");
+  const over = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => e.textContent);
+  expect(over === "🔎", "an override shows on the key", over);
+
+  // A GIF asset is an <img> with the glyph as alt and a marker a browser can animate.
+  await page.select("#gb-type", "gif");
+  await page.type("#gb-src", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==");
+  await press("#gb-set");
+  const img = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => ({ tag: e.tagName, alt: e.alt, anim: e.dataset.animated }));
+  expect(img.tag === "IMG" && img.anim === "true" && img.alt === "🔎", "a GIF glyph is an animated img", img);
+
+  await page.type("#gb-cglyph", "🦐🌻");
+  await page.type("#gb-cmean", "lunch at the pier");
+  await press("#gb-cadd");
+  await page.type("#gb-decode", "🦐🌻");
+  const dec = await page.$eval("#gb-decoded", (p) => p.textContent);
+  expect(dec.includes("lunch at the pier"), "an agreed pattern decodes", dec);
+
+  await page.$eval("#gb-decode", (i) => (i.value = ""));
+  await page.type("#gb-decode", "[🔎:target=coffee]");
+  const dec2 = await page.$eval("#gb-decoded", (p) => p.textContent);
+  expect(dec2.includes("[SEARCH:target=coffee]"), "a glyph line decodes through the book", dec2);
+
+  await press("#gb-export");
+  const exported = await page.$eval("#gb-json", (t) => t.value);
+  expect(exported.includes('"SEARCH"'), "export carries the book", exported.slice(0, 40));
+  await press("#gb-clear");
+  const cleared = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => e.textContent);
+  expect(cleared.includes("🔍"), "clear returns to the grammar", cleared);
+  await page.$eval("#gb-json", (t, v) => (t.value = v), exported);
+  await press("#gb-apply");
+  const reapplied = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => e.tagName);
+  expect(reapplied === "IMG", "apply restores the book", reapplied);
+
+  await page.reload({ waitUntil: "networkidle0" });
+  await page.waitForFunction(() => document.querySelectorAll(".key[data-intent]").length > 0);
+  const kept = await page.$eval('.key[data-intent="SEARCH"] .g', (e) => e.tagName);
+  expect(kept === "IMG", "the book is kept across reload", kept);
+  await press("#gb-clear");
+
   // Phone width: no sideways scroll.
   for (const width of [360, 400, 720]) {
     await page.setViewport({ width, height: 800 });

@@ -2,6 +2,7 @@
 // (rune-grammar wasm, grammar 2 = core + code), so they can't drift from
 // the engine; every built line is checked by that engine before you copy it.
 import { Runes } from "./runes.js";
+import { GlyphBook, glyphHtml } from "./glyphs.js";
 
 {
   const STORE = "rune-keyboard-v1";
@@ -22,6 +23,7 @@ import { Runes } from "./runes.js";
 
   let runes = null;
   let spec = null;
+  let book = null; // the display and meaning layer over the grammar's glyphs
   const byName = new Map(); // intent name -> { it, pack }
   let tape = []; // rows: { intent, vals } or { gesture }
   let past = [];
@@ -64,7 +66,7 @@ import { Runes } from "./runes.js";
     }
     return s + "]";
   }
-  const glyphOf = (row) => row.gesture || byName.get(row.intent).it.glyph;
+  const glyphOf = (row) => row.gesture || (book ? book.glyphOf(row.intent) : byName.get(row.intent).it.glyph);
   const glyphForm = (row) => row.gesture ? row.gesture : "[" + glyphOf(row) + line(row).slice(1 + row.intent.length);
   const check = (text) => (runes && text.trim() ? runes.check(text) : null);
 
@@ -101,8 +103,10 @@ import { Runes } from "./runes.js";
     for (const pack of spec.packs) {
       const host = $("k-" + pack.name);
       if (!host) continue;
-      host.innerHTML = pack.intents.map((it) =>
-        `<button type="button" class="key ${pack.name === "code" ? "code" : ""}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}"><span class="g">${esc(it.glyph)}</span><span class="n">${esc(it.name)}</span></button>`).join("");
+      host.innerHTML = pack.intents.map((it) => {
+        const e = book ? book.entry(it.name) : { glyph: it.glyph, asset: { type: "emoji" }, meaning: it.doc };
+        return `<button type="button" class="key ${pack.name === "code" ? "code" : ""}" data-intent="${esc(it.name)}" aria-pressed="false" title="${esc(it.doc)}" aria-label="${esc(it.name + ": " + it.doc)}">${glyphHtml(e, "g")}<span class="n">${esc(it.name)}</span></button>`;
+      }).join("");
     }
   }
 
@@ -124,7 +128,8 @@ import { Runes } from "./runes.js";
         else if (ln && ln.lints.length) msg = `<div class="msg warn">${esc(ln.lints.join("; "))}</div>`;
         else if (ln) msg = `<div class="msg ok">Checked</div>`;
         const cls = [ln && !ln.ok ? "bad" : "", i === editing ? "editing" : ""].join(" ");
-        return `<li class="${cls}"><span class="gl" aria-hidden="true">${esc(glyphOf(r))}</span><div><code>${esc(line(r))}</code>${msg}</div><div class="act"><button type="button" class="b sm" data-edit="${i}" aria-label="Edit line ${i + 1}">Edit</button><button type="button" class="b sm" data-del="${i}" aria-label="Delete line ${i + 1}">✕</button></div></li>`;
+        const ge = book ? book.entry(r.intent) : { glyph: glyphOf(r), asset: { type: "emoji" }, meaning: "" };
+        return `<li class="${cls}"><span class="gl" aria-hidden="true">${glyphHtml(ge, "gl")}</span><div><code>${esc(line(r))}</code>${msg}</div><div class="act"><button type="button" class="b sm" data-edit="${i}" aria-label="Edit line ${i + 1}">Edit</button><button type="button" class="b sm" data-del="${i}" aria-label="Delete line ${i + 1}">✕</button></div></li>`;
       }).join("");
     }
     const gestureOnly = tape.length === 1 && tape[0].gesture;
@@ -179,7 +184,7 @@ import { Runes } from "./runes.js";
     $("ed-form").hidden = !draft;
     if (!draft) { $("ed-h").textContent = "Fields"; return; }
     const { it } = byName.get(draft.intent);
-    $("ed-h").textContent = `${it.glyph} ${it.name}`;
+    $("ed-h").innerHTML = `${glyphHtml(book ? book.entry(it.name) : null, "g-inline")} ${esc(it.name)}`;
     $("ed-doc").textContent = it.doc + ".";
     $("ed-fields").innerHTML = it.fields.map(fieldHtml).join("");
     $("ed-add").textContent = editing >= 0 ? "Save line" : "Add line";
@@ -234,6 +239,103 @@ import { Runes } from "./runes.js";
     t.classList.add("on");
     clearTimeout(toastT);
     toastT = setTimeout(() => t.classList.remove("on"), 1600);
+  }
+
+  // ---------------------------------------------------------------- glyph book
+
+  function saveBook() {
+    if (book) book.save();
+  }
+
+  // Defaults always come from the grammar; the book only overlays them, so
+  // re-rendering the keys after every agreement keeps the two in step.
+  function refreshGlyphs() {
+    renderKeys();
+    for (const k of document.querySelectorAll(".key[data-intent]")) {
+      k.setAttribute("aria-pressed", String(!!draft && k.dataset.intent === draft.intent));
+    }
+    renderTape();
+    renderGlyphBook();
+  }
+
+  function decodeText() {
+    const text = $("gb-decode").value;
+    if (!book || !text.trim()) return "";
+    return book.decode(text).map((r) => `${r.from}  →  ${r.to ?? "? no meaning in this book"}`).join("\n");
+  }
+
+  function renderGlyphBook() {
+    if (!book) return;
+    const sel = $("gb-intent");
+    const cur = sel.value;
+    sel.innerHTML = [...byName.keys()].map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    if (cur && byName.has(cur)) sel.value = cur;
+    const e = book.entry(sel.value);
+    if (e) {
+      $("gb-glyph").value = e.glyph;
+      $("gb-type").value = e.asset.type;
+      $("gb-src").value = e.asset.src || "";
+    }
+    $("gb-custom").innerHTML = book.custom.length
+      ? book.custom.map((c) => `<li><span class="gl" aria-hidden="true">${esc(c.glyph)}</span><div><code>${esc(c.meaning)}</code>${c.rune ? `<div class="msg ok">${esc(c.rune)}</div>` : ""}</div><div class="act"><button type="button" class="b sm" data-cid="${esc(c.id)}" aria-label="Forget ${esc(c.glyph)}">✕</button></div></li>`).join("")
+      : `<li class="empty">No agreed patterns yet. An emoji sequence can mean whatever you both decide.</li>`;
+    const n = Object.keys(book.overrides).length;
+    $("gb-status").textContent = `${book.custom.length} agreed pattern${book.custom.length === 1 ? "" : "s"}, ${n} glyph override${n === 1 ? "" : "s"}.`;
+    $("gb-decoded").textContent = decodeText();
+  }
+
+  function wireGlyphBook() {
+    $("gb-intent").addEventListener("change", () => renderGlyphBook());
+    $("gb-set").addEventListener("click", () => {
+      book.set($("gb-intent").value, {
+        glyph: $("gb-glyph").value,
+        asset: { type: $("gb-type").value, src: $("gb-src").value },
+      });
+      saveBook();
+      refreshGlyphs();
+    });
+    $("gb-reset").addEventListener("click", () => {
+      book.reset($("gb-intent").value);
+      saveBook();
+      refreshGlyphs();
+    });
+    $("gb-cadd").addEventListener("click", () => {
+      if (!book.addCustom({ glyph: $("gb-cglyph").value, meaning: $("gb-cmean").value })) return;
+      $("gb-cglyph").value = "";
+      $("gb-cmean").value = "";
+      saveBook();
+      refreshGlyphs();
+    });
+    $("gb-custom").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-cid]");
+      if (!b) return;
+      book.removeCustom(b.dataset.cid);
+      saveBook();
+      refreshGlyphs();
+    });
+    $("gb-decode").addEventListener("input", () => { $("gb-decoded").textContent = decodeText(); });
+    $("gb-export").addEventListener("click", () => {
+      const ta = $("gb-json");
+      ta.hidden = false;
+      ta.value = JSON.stringify(book.toJSON(), null, 2);
+      ta.select();
+    });
+    $("gb-apply").addEventListener("click", () => {
+      try {
+        book.fromJSON($("gb-json").value);
+      } catch {
+        $("gb-status").textContent = "That is not a glyph book: fix the JSON and apply again.";
+        return;
+      }
+      saveBook();
+      refreshGlyphs();
+    });
+    $("gb-clear").addEventListener("click", () => {
+      book.resetAll();
+      $("gb-json").value = "";
+      saveBook();
+      refreshGlyphs();
+    });
   }
 
   // ---------------------------------------------------------------- events
@@ -340,7 +442,10 @@ import { Runes } from "./runes.js";
       }
     }
     for (const pack of spec.packs) for (const it of pack.intents) byName.set(it.name, { it, pack });
+    book = GlyphBook.load(globalThis.localStorage, spec);
     renderKeys();
+    wireGlyphBook();
+    renderGlyphBook();
     if (!load()) { tape = EXAMPLE.map((r) => JSON.parse(JSON.stringify(r))); example = true; }
     renderTape();
     renderEditor();

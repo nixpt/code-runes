@@ -147,6 +147,13 @@ required field can't be added. Copy the stream as runes, in glyph form or
 as a glyph line, and paste it into any harness. The keys and fields are
 read from the grammar's spec, so they can't drift from it.
 
+The **glyph book** is the keyboard's display and meaning layer. The grammar
+still owns every intent and its default glyph, but a reader can reassign a
+glyph, give it a PNG/SVG/GIF asset, or agree with an agent that a pattern
+like 🦐🌻 means something of their own: decoding becomes memory. The book
+lives in the browser and exports as JSON, so two people (or a person and an
+agent) can share one language. An empty book is the standard language.
+
 ```sh
 cd site
 npm ci
@@ -155,6 +162,7 @@ node serve.mjs                          # http://127.0.0.1:8787/
 node test/headless.mjs --bench --offline   # headless Chrome: load, latency, 30-prompt compare
 node test/playground-check.mjs            # headless Chrome: playground verdicts, no model
 node test/keyboard-check.mjs              # headless Chrome: the rune keyboard, no model
+node test/glyphs-check.mjs                # node: the glyph book model
 ```
 
 On 30 requests, confined, greedy decoding: the 360M model wrote 30/30
