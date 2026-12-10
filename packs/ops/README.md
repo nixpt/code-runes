@@ -4,10 +4,10 @@ Runes for an on-call engineer checking one Linux server. Lookups are
 read-only; anything that changes the machine is named and never run.
 
 - `DISKUSAGE` (read, 💽): optional `mount`, `warn_at`; usage per mount.
-- `LOADINFO` (read, 📈): optional `window` (`one`, `five`, `fifteen`);
+- `LOADINFO` (read, 🌡️): optional `window` (`one`, `five`, `fifteen`);
   load averages and uptime.
 - `SERVICESTATE` (read, ⚙️): required `unit`; active, inactive, failed.
-- `UNITLOGS` (read, 📜): `unit`, `lines`, `level`; recent journal lines.
+- `UNITLOGS` (read, 🪵): `unit`, `lines`, `level`; recent journal lines.
 - `OPENPORTS` (read, 🔌): optional `port`, `limit`; TCP listeners.
 - `OPSFINDING` (message, 🧭): `check`, `target`, `state`, plus optional
   `percent`, `port`, `level`, `detail`.

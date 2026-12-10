@@ -248,7 +248,7 @@
     },
     {
       "name": "TIXACT",
-      "glyph": "\ud83d\udee0\ufe0f",
+      "glyph": "\ud83d\udece\ufe0f",
       "role": "write",
       "doc": "Name a ticket action (reply, change status, escalate); never run from a rune",
       "fields": [

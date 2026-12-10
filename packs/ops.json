@@ -15,7 +15,7 @@
     },
     {
       "name": "LOADINFO",
-      "glyph": "📈",
+      "glyph": "🌡️",
       "role": "read",
       "doc": "Read load averages and uptime; window picks one average",
       "fields": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "UNITLOGS",
-      "glyph": "📜",
+      "glyph": "🪵",
       "role": "read",
       "doc": "Read recent journal lines for a unit, at or above one level",
       "fields": [

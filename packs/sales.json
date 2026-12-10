@@ -177,7 +177,7 @@
     },
     {
       "name": "RANKED",
-      "glyph": "📊",
+      "glyph": "🥇",
       "role": "message",
       "doc": "Result: one ranked row; item is a SKU, region or channel code; amount is USD",
       "fields": [

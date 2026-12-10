@@ -40,7 +40,7 @@
     },
     {
       "name": "STOCKLEVEL",
-      "glyph": "🧮",
+      "glyph": "🫙",
       "role": "message",
       "doc": "Result: stock on hand for one ingredient",
       "fields": [
@@ -53,7 +53,7 @@
     },
     {
       "name": "SALESREPORT",
-      "glyph": "📈",
+      "glyph": "🛒",
       "role": "read",
       "doc": "Sales for a date by item; sort by revenue or quantity for best sellers",
       "fields": [
@@ -64,7 +64,7 @@
     },
     {
       "name": "SALESLINE",
-      "glyph": "💰",
+      "glyph": "🥐",
       "role": "message",
       "doc": "Result: quantity sold and revenue for one item on a date",
       "fields": [
