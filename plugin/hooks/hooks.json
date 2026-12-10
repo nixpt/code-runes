@@ -10,6 +10,17 @@
           }
         ]
       }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "code-runes hook subagent",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

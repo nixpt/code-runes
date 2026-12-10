@@ -23,6 +23,8 @@ usage:
   code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
   code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
   code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
+  code-runes hook subagent                                 SubagentStart hook: tells subagents to speak runes in runes mode
+  code-runes mode [on|off|status]                          runes mode: agents and their subagents speak runes
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
   code-runes packs check [FILE...]                         can these packs load together? every clash, with free glyphs
                                                            (with --agreement: that agreement, plus FILEs)
@@ -344,14 +346,25 @@ fn real_main() -> Result<ExitCode, String> {
         }
         "hook" => {
             // Never fail a hook: the user's message must always go through.
-            if one.as_deref() != Some("prompt") {
-                return Err("usage: code-runes hook prompt".into());
+            let which = one.as_deref().unwrap_or("");
+            if which != "prompt" && which != "subagent" {
+                return Err("usage: code-runes hook prompt|subagent".into());
             }
             if std::env::var("CODE_RUNES_HOOK").is_ok_and(|v| v.eq_ignore_ascii_case("off")) {
                 return Ok(ExitCode::SUCCESS);
             }
             let mut stdin = String::new();
             let _ = std::io::stdin().read_to_string(&mut stdin);
+            let runes_mode = code_runes::mode::is_on();
+            if which == "subagent" {
+                if runes_mode {
+                    println!(
+                        "{}",
+                        code_runes::mode::hook_json("SubagentStart", code_runes::mode::SUBAGENT)
+                    );
+                }
+                return Ok(ExitCode::SUCCESS);
+            }
             let secs = std::env::var("CODE_RUNES_TRANSLATOR_TIMEOUT")
                 .ok()
                 .and_then(|s| s.parse().ok())
@@ -359,14 +372,42 @@ fn real_main() -> Result<ExitCode, String> {
             let cmd = std::env::var("CODE_RUNES_TRANSLATOR").ok();
             let g = grammar;
             let timeout = std::time::Duration::from_secs(secs);
-            let out = if plain {
-                code_runes::hook::reading(&g, &stdin, cmd.as_deref(), timeout)
-            } else {
-                code_runes::hook::respond(&g, &stdin, cmd.as_deref(), timeout)
+            let read = code_runes::hook::reading(&g, &stdin, cmd.as_deref(), timeout);
+            let context = match (runes_mode, read) {
+                (true, Some(r)) => Some(format!("{}\n{r}", code_runes::mode::REMINDER)),
+                (true, None) => Some(code_runes::mode::REMINDER.to_string()),
+                (false, r) => r,
             };
-            if let Some(out) = out {
-                println!("{out}");
+            if let Some(c) = context {
+                if plain {
+                    println!("{c}");
+                } else {
+                    println!("{}", code_runes::mode::hook_json("UserPromptSubmit", &c));
+                }
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        "mode" => {
+            let file = code_runes::mode::state_file()
+                .ok_or("runes mode: no state directory (set CODE_RUNES_STATE_DIR or HOME)")?;
+            match one.as_deref().unwrap_or("status") {
+                "on" => code_runes::mode::write(&file, true)?,
+                "off" => code_runes::mode::write(&file, false)?,
+                "status" => {}
+                other => {
+                    return Err(format!(
+                        "usage: code-runes mode [on|off|status] (got {other:?})"
+                    ))
+                }
+            }
+            let on = code_runes::mode::is_on();
+            let env = std::env::var("CODE_RUNES_MODE").is_ok();
+            println!(
+                "runes mode: {}{} ({})",
+                if on { "on" } else { "off" },
+                if env { ", set by CODE_RUNES_MODE" } else { "" },
+                file.display()
+            );
             Ok(ExitCode::SUCCESS)
         }
         "mcp" => {

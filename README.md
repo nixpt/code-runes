@@ -28,7 +28,7 @@ name the site or targets; the agent does the work with its own audited tools.
 ```
 crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
 crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
-plugin/               Claude Code plugin: MCP server config + skills (code-runes, speaking-runes, writing-runes)
+plugin/               Claude Code plugin: MCP server, hooks, the runes command + skills (code-runes, speaking-runes, writing-runes)
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
@@ -296,6 +296,31 @@ Haiku 5.5 with one retry passed 50 (38 of 40 short human requests); keyword
 rules passed 13 ([eval/translate/RESULTS.md](eval/translate/RESULTS.md)). A
 call through a full agent CLI took about 7 s; a direct API call is faster.
 
+## Runes mode
+
+`/code-runes:runes on` asks this agent, and every subagent it starts, to
+speak runes; `/code-runes:runes off` returns to plain language, and
+`/code-runes:runes status` says which. `/code-runes:runes explain STREAM`
+decodes a stream into plain English (with no stream, the last one in the
+conversation).
+
+The switch is one word in a file, read by the plugin's hooks:
+`code-runes hook prompt` adds a short reminder to every message while it is
+on, and `code-runes hook subagent` (a `SubagentStart` hook) tells each new
+subagent to report in runes. Any harness that runs the prompt hook, such as
+bro with `--plain`, follows the same switch. From a shell:
+
+```sh
+code-runes mode on        # or off, or status
+```
+
+The file is `$CODE_RUNES_STATE_DIR/mode`, else
+`$XDG_STATE_HOME/code-runes/mode`, else `~/.local/state/code-runes/mode`.
+`CODE_RUNES_MODE=on|off` overrides it for one process, and
+`CODE_RUNES_HOOK=off` silences every hook. In a test with Claude Haiku 5.5
+and Sonnet 5.5, both answered plain-English questions in runes while it was
+on, and a subagent reported in runes.
+
 ## Envelopes
 
 A rune says what to do; an envelope says who is asking and how sure they
@@ -346,8 +371,9 @@ code-runes --help
 
 (`/plugin marketplace add /path/to/code-runes` works with a local checkout.)
 
-The plugin starts `code-runes mcp` in the project directory and adds three
-skills:
+The plugin starts `code-runes mcp` in the project directory, registers the
+prompt and subagent hooks, and adds the `/code-runes:runes` command (runes
+mode and `explain`, see [Runes mode](#runes-mode)) and three skills:
 - `code-runes`: batching lookups through the server;
 - `speaking-runes`: how an agent writes, reads and economises runes when an
   order says to talk in runes;
@@ -387,6 +413,8 @@ code-runes explain [--json] [STREAM|-]                   runes -> plain English,
 code-runes envelope [FILE|-]                             check JSON Lines envelopes, say who sent what
 code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
 code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
+code-runes hook subagent                                 SubagentStart hook: subagents speak runes in runes mode
+code-runes mode [on|off|status]                          runes mode: agents and their subagents speak runes
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
 
 --pack FILE (any command, repeatable) adds a domain pack; so does CODE_RUNES_PACKS
