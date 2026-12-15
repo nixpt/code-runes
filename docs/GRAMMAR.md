@@ -158,6 +158,65 @@ Mask the model's next-token choices to `allowed_bytes()` and end the
 sequence when `is_done()` is true. The 12-param cap keeps every rune
 finite.
 
+## GBNF export
+
+Grammar engines that take a grammar instead of a mask callback, such as
+llama.cpp, get one generated from the same spec table:
+
+```sh
+code-runes gbnf --max-runes 3 > runes.gbnf          # llama.cpp "grammar"
+code-runes gbnf --lark --max-runes 3 > runes.lark   # llguidance (llama.cpp -DLLAMA_LLGUIDANCE=ON)
+```
+
+`--pack` and `--agreement` work as in every other command. In Rust:
+`rune_grammar::to_gbnf(&grammar, &ExportOptions { max_runes })` and
+`to_lark`.
+
+The export is the **canonical** form only: fields in declared order, list
+items together and numbered from 0. Any-order fields would take every
+permutation of the keys, and a model only has to write runes, which
+`encode` always writes canonically. Beyond that it is stricter than the FSM
+in two ways a decoder wants: required fields and list minimums must be
+present (the parser leaves those to `lint`), and in a token pack a `%`
+must start an `%XX` escape with uppercase hex, as `encode` writes it. The
+wire-byte limit of a token pack counts an escape as three bytes. Typed
+kinds (bool, enum, int range, date with leap years, time, money, code) are
+exact; path and span stay with `lint`, as in the FSM. Streams are runes
+joined by `\n`, at most `--max-runes` of them.
+
+Two properties are tested. Every string the grammar matches is accepted by
+the FSM and `parse_line` (sound), and every rune `encode` writes that the
+FSM accepts is matched (complete for canonical runes); see
+`crates/rune-grammar/tests/gbnf.rs`; every rune line in the repository (docs,
+examples, pack examples, eval cases and recorded model outputs) is matched
+once written canonically (`crates/code-runes/tests/gbnf_repo.rs`).
+`scripts/gbnf-conformance.sh` runs llama.cpp's own grammar parser over
+12 grammars (four test grammars; core + code alone and with each shipped
+pack) and about 13,700 cases (canonical runes, the repository's lines,
+samples, streams, near-misses), and requires its verdict to match on every
+one. At llama.cpp `1c67757` it does: 9,589 accepted, 4,106 rejected, no
+mismatch.
+
+Cost, measured with `scripts/gbnf-bench.py` (Qwen3.5 0.8B Q8_0, CPU,
+8 threads, llama.cpp `1c67757`, greedy, 40 requests from
+`eval/translate/cases.jsonl` x 3, 64-token budget):
+
+| | runes that pass `check` | cut off by the budget | invalid | decode ms/token | setup ms/request |
+|---|---|---|---|---|---|
+| no grammar | 75/120 | 51 | 6 | 23.0 | 1.7 |
+| GBNF | 111/120 | 9 | 0 | 24.0 | 3.2 |
+| llguidance | 111/120 | 9 | 0 | 23.9 | 6.7 |
+
+About 1 ms per token, 4% on this machine. llama.cpp checks the sampled
+token against the grammar and masks the whole vocabulary only when it does
+not fit, so the cost follows how often the model strays rather than the
+vocabulary size. Every failure under a grammar was the token budget running
+out (a small model repeating runes), never a malformed rune.
+
+The Lark form writes each value as one regex terminal: llguidance lexes a
+terminal in one step, and a value spelled out a character at a time
+overflows its parser (which then stops confining).
+
 ## Glyph line
 
 `glyph_line` renders a stream as the intents' glyphs joined by arrows, for
