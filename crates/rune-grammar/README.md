@@ -38,6 +38,9 @@ assert_eq!(parse_line(&g, &op.to_compact()).unwrap(), op);
 - `Fsm`: admits exactly what `parse_line` accepts, so it never offers a
   key that is already used. Mask a decoder with `allowed_bytes()` and stop
   when `is_done()`.
+- `to_gbnf` / `to_lark`: the canonical form as a GBNF grammar (llama.cpp)
+  or a Lark grammar (llguidance), generated from the same tables; every
+  string it matches is one the FSM accepts.
 - `lint`: canonical form above the grammar (field order, required fields,
   value kinds).
 - `glyph_line`: an optional rendering for people. `to_glyphs` and
