@@ -66,7 +66,8 @@ curl -s http://127.0.0.1:8787/mcp -H 'Content-Type: application/json' \
 Duet connects from the internet, so the server needs a public **HTTPS**
 URL. Any of these work:
 
-- **A container host** (Fly.io, Render, Railway, Cloud Run, a VPS): build
+- **Render**, with the Blueprint in `render.yaml` (steps [below](#render)).
+- **Another container host** (Fly.io, Railway, Cloud Run, a VPS): build
   the `Dockerfile` at the repository root. It serves every domain pack and
   listens on `$PORT` (default 8080). The host's HTTPS front end gives the
   URL.
@@ -80,6 +81,27 @@ URL. Any of these work:
   `127.0.0.1:8787` as above, then expose it, for example with
   `cloudflared tunnel --url http://127.0.0.1:8787`. It works only while
   the laptop is awake.
+
+## Render
+
+`render.yaml` describes one free Docker web service that serves every
+domain pack, with a random token made for you.
+
+1. Merge this branch into `main` (or pick the branch in step 3).
+2. On <https://dashboard.render.com>, choose **New > Blueprint**, connect
+   GitHub if asked, and pick the `code-runes` repository.
+3. Render reads `render.yaml` and shows one service, `code-runes`, on the
+   free plan. Choose **Deploy Blueprint**. The first build compiles the
+   Rust binary and takes a few minutes.
+4. Open the service. Its address is at the top, such as
+   `https://code-runes.onrender.com`. Under **Environment**, reveal
+   `CODE_RUNES_HTTP_TOKEN` and copy it.
+5. The connector URL is the address, then `/mcp/`, then the token:
+   `https://code-runes.onrender.com/mcp/TOKEN`.
+
+A free service sleeps after a while with no requests, and the next call
+waits for it to start again (up to about a minute). A paid instance stays
+awake. Each push to the branch redeploys it.
 
 ## The token
 

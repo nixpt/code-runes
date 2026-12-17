@@ -1,0 +1,19 @@
+# Render Blueprint: code-runes as a remote MCP server for Claude Duet and
+# other clients that connect by URL. Hosted tools only: it reads no files.
+# Steps: docs/DUET.md#render
+services:
+  - type: web
+    name: code-runes
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: PORT
+        value: "8080"
+      # A random 256-bit token. The connector URL is
+      # https://YOUR-SERVICE.onrender.com/mcp/TOKEN
+      - key: CODE_RUNES_HTTP_TOKEN
+        generateValue: true

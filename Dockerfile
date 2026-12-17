@@ -4,12 +4,12 @@
 #
 #   docker build -t code-runes .
 #   docker run -p 8080:8080 -e CODE_RUNES_HTTP_TOKEN=... code-runes
-FROM rust:1-slim AS build
+FROM rust:1-slim-trixie AS build
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p code-runes
 
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 COPY --from=build /src/target/release/code-runes /usr/local/bin/code-runes
 COPY packs /opt/code-runes/packs
 # Every domain pack in the repository; set CODE_RUNES_PACKS to serve fewer.

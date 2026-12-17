@@ -97,6 +97,33 @@ fn same(a: &str, b: &str) -> bool {
     diff == 0
 }
 
+/// `%XX` escapes decoded, so a token with `+`, `/` or `=` (such as a
+/// base64 one) still matches when a client escaped it in the URL. A bad
+/// escape is left as it is.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        match (
+            b[i],
+            b.get(i + 1).and_then(|&c| hex(c)),
+            b.get(i + 2).and_then(|&c| hex(c)),
+        ) {
+            (b'%', Some(h), Some(l)) => {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+            }
+            (c, _, _) => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Whether `origin` is a page served from this machine.
 fn local_origin(origin: &str) -> bool {
     let rest = origin
@@ -136,7 +163,7 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
             .and_then(|a| a.strip_prefix("Bearer "))
             .is_some_and(|given| same(given.trim(), t)),
         (p, Some(t)) => match p.strip_prefix("/mcp/") {
-            Some(given) => same(given, t),
+            Some(given) => same(given, t) || same(&percent_decode(given), t),
             None => return Response::text(404, "not found"),
         },
         _ => return Response::text(404, "not found"),
@@ -338,6 +365,20 @@ mod tests {
             404
         );
         assert_eq!(route(&p, None, &post("/mcp/s3cret", ping)).status, 404);
+        // A base64 token, as Render's generateValue makes, raw or escaped.
+        let b64 = "a+b/c9==";
+        assert_eq!(
+            route(&p, Some(b64), &post("/mcp/a+b/c9==", ping)).status,
+            200
+        );
+        assert_eq!(
+            route(&p, Some(b64), &post("/mcp/a%2Bb%2Fc9%3D%3D", ping)).status,
+            200
+        );
+        assert_eq!(
+            route(&p, Some(b64), &post("/mcp/a+b/c9=", ping)).status,
+            404
+        );
         assert_eq!(route(&p, None, &post("/other", ping)).status, 404);
     }
 
