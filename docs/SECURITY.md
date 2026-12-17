@@ -11,7 +11,23 @@ cannot do, so you can decide where to run it.
   pointer, and the agent has to use its own tools (and their permission
   prompts) to act on them.
 - The server writes no files, starts no processes and opens no network
-  connections. It speaks MCP over stdin and stdout only.
+  connections. It speaks MCP over stdin and stdout, or over HTTP when
+  started with `--http` (below).
+
+## Over HTTP (`code-runes mcp --http ADDR`)
+
+- By default the HTTP server has no `runes_batch` and no working root: it
+  reads no files. Its tools only parse, check, explain and convert the text
+  they are sent. This is the mode to put on the internet.
+- `CODE_RUNES_HTTP_TOKEN` requires a token, as `Authorization: Bearer` on
+  `/mcp` or in the path `/mcp/TOKEN`; it is compared in constant time.
+  Without it, anyone who can reach the port can call the tools.
+- Request bodies over 1 MiB are refused.
+- `--files` adds `runes_batch`, with the rules below. The server then
+  starts only on a loopback address, and refuses any request whose
+  `Origin` is not a page on this machine, so a web page you visit cannot
+  read your files through it (DNS rebinding). Never expose it beyond the
+  machine.
 
 ## Translation (`translate` and the prompt hook)
 

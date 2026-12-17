@@ -27,12 +27,12 @@ name the site or targets; the agent does the work with its own audited tools.
 
 ```
 crates/rune-grammar   the grammar engine: spec tables -> parser, writer, validator, FSM, lint, glyph line
-crates/code-runes     executor, CAISON input, CLI and MCP server (binary: code-runes)
+crates/code-runes     executor, CAISON input, CLI and MCP server over stdio or HTTP (binary: code-runes)
 plugin/               Claude Code plugin: MCP server, hooks, the runes command + skills (code-runes, speaking-runes, writing-runes)
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
-packs/                domain packs as JSON (travel), each with example lines
+packs/                domain packs as JSON (assistant, travel, cafe, books, ...), each with example lines
 examples/             rune streams, envelopes, a CAISON order, a CAISON config and task JSONL
 eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement
@@ -48,6 +48,7 @@ site/                 the web page: a rune playground, and a small model writing
 - [docs/PACKS.md](docs/PACKS.md): write a domain pack: your own runes, as a JSON file
 - [docs/AGREEMENTS.md](docs/AGREEMENTS.md): agree which packs and glyphs are in force, so one glyph can mean different runes in different settings
 - [docs/PLUGINS.md](docs/PLUGINS.md): Claude Code, opencode and other MCP clients
+- [docs/DUET.md](docs/DUET.md): Claude Duet, claude.ai and other remote clients: the server over HTTP, with no file access
 - [docs/SECURITY.md](docs/SECURITY.md): what the server can and cannot read
 - [docs/RELEASING.md](docs/RELEASING.md): how releases reach crates.io
 - API docs: [rune-grammar](https://docs.rs/rune-grammar), [code-runes](https://docs.rs/code-runes)
@@ -398,7 +399,17 @@ path to the binary in `command`. Details in [docs/PLUGINS.md](docs/PLUGINS.md).
 ### Any MCP client
 
 Run `code-runes mcp [--root DIR] [--config FILE]` as a stdio server. Tools:
-`runes_batch`, `runes_check`, `runes_spec`, `runes_from_order`.
+`runes_batch`, `runes_check`, `runes_spec`, `runes_from_order`,
+`runes_explain`, `runes_glyphs`, `runes_guide`.
+
+### Claude Duet, claude.ai and other remote clients
+
+`code-runes mcp --http ADDR` serves MCP over HTTP at `/mcp`, with every tool
+but `runes_batch`: it reads no files, so it can be put on the internet and
+added as a custom connector. `CODE_RUNES_HTTP_TOKEN` guards it. The
+`Dockerfile` builds it with every domain pack, and `render.yaml` deploys it
+on Render. Setup:
+[docs/DUET.md](docs/DUET.md).
 
 ## CLI
 
@@ -416,6 +427,7 @@ code-runes hook prompt [--plain]                         UserPromptSubmit hook: 
 code-runes hook subagent                                 SubagentStart hook: subagents speak runes in runes mode
 code-runes mode [on|off|status]                          runes mode: agents and their subagents speak runes
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+code-runes mcp --http ADDR [--files]                     MCP server over HTTP; no file reads unless --files (loopback only)
 
 --pack FILE (any command, repeatable) adds a domain pack; so does CODE_RUNES_PACKS
 ```
