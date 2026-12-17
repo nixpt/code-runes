@@ -1,8 +1,10 @@
 # Using code-runes from an agent
 
 Every client below starts the same stdio MCP server, `code-runes mcp`, in
-the project directory. It offers four tools: `runes_batch`, `runes_check`,
-`runes_spec` and `runes_from_order`.
+the project directory. It offers seven tools: `runes_batch`, `runes_check`,
+`runes_spec`, `runes_from_order`, `runes_explain`, `runes_glyphs` and
+`runes_guide`. For clients that connect by URL, such as Claude Duet and
+claude.ai, see [DUET.md](DUET.md).
 
 First install the binary:
 
@@ -60,7 +62,7 @@ claude mcp add code-runes -- code-runes mcp
 Checked with opencode 2.4.5 on Linux:
 
 - With `code-runes` on the server's `PATH`, this config connects and the
-  server reports its 4 tools.
+  server reports its tools.
 - opencode 2 runs MCP servers from its own server process (by default a
   background service), so the binary must be on that process's `PATH`. If
   it is not, `opencode mcp list` shows

@@ -1,0 +1,237 @@
+//! `code-runes mcp --http`: a real server on a loopback port, spoken to over
+//! plain HTTP/1.1, the way a remote MCP client (a custom connector) does.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+
+use serde_json::{json, Value};
+
+struct Server {
+    child: Child,
+    addr: String,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn start(token: Option<&str>, extra: &[&str]) -> Result<Server, String> {
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/assistant.json");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_code-runes"));
+    cmd.args(["mcp", "--http", "127.0.0.1:0"])
+        .args(extra)
+        .env("CODE_RUNES_PACKS", packs)
+        .env_remove("CODE_RUNES_AGREEMENT")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    match token {
+        Some(t) => cmd.env("CODE_RUNES_HTTP_TOKEN", t),
+        None => cmd.env_remove("CODE_RUNES_HTTP_TOKEN"),
+    };
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    BufReader::new(child.stderr.take().unwrap())
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    let addr = line
+        .split("http://")
+        .nth(1)
+        .and_then(|r| r.split("/mcp").next())
+        .map(str::to_string);
+    match addr {
+        Some(addr) => Ok(Server { child, addr }),
+        None => {
+            let _ = child.kill();
+            let _ = child.wait();
+            Err(line)
+        }
+    }
+}
+
+/// One request; the status and the body.
+fn send(
+    addr: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> (u16, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        req.push_str(&format!("{k}: {v}\r\n"));
+    }
+    req.push_str("\r\n");
+    req.push_str(body);
+    s.write_all(req.as_bytes()).unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    let status = out
+        .split(' ')
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    let body = out.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    (status, body)
+}
+
+fn rpc(addr: &str, path: &str, msg: Value) -> Value {
+    let (status, body) = send(addr, "POST", path, &[], &msg.to_string());
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+fn call(addr: &str, path: &str, tool: &str, args: Value) -> (bool, String) {
+    let r = rpc(
+        addr,
+        path,
+        json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":tool,"arguments":args}}),
+    );
+    let res = &r["result"];
+    (
+        res["isError"].as_bool().unwrap(),
+        res["content"][0]["text"].as_str().unwrap().to_string(),
+    )
+}
+
+#[test]
+fn hosted_server_speaks_mcp_over_http_without_files() {
+    let s = start(Some("t0k3n"), &[]).unwrap();
+    let path = "/mcp/t0k3n";
+
+    let init = rpc(
+        &s.addr,
+        path,
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"0"}}}),
+    );
+    assert_eq!(init["result"]["serverInfo"]["name"], "code-runes");
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+    let (status, body) = send(
+        &s.addr,
+        "POST",
+        path,
+        &[],
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+    );
+    assert_eq!((status, body.as_str()), (202, ""));
+
+    let list = rpc(
+        &s.addr,
+        path,
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+    );
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert!(!names.contains(&"runes_batch"), "{names:?}");
+    for want in [
+        "runes_check",
+        "runes_explain",
+        "runes_glyphs",
+        "runes_guide",
+    ] {
+        assert!(names.contains(&want), "{names:?}");
+    }
+
+    // Asking for a file lookup anyway gets a refusal, not a file.
+    let (err, text) = call(
+        &s.addr,
+        path,
+        "runes_batch",
+        json!({"stream":"[READ:span0=Cargo.toml]"}),
+    );
+    assert!(err);
+    assert!(text.contains("reads no files"), "{text}");
+
+    // A domain pack named in CODE_RUNES_PACKS is served.
+    let (err, text) = call(&s.addr, path, "runes_guide", json!({"pack":"assistant"}));
+    assert!(!err, "{text}");
+    assert!(text.contains("REMIND"), "{text}");
+    let (err, text) = call(
+        &s.addr,
+        path,
+        "runes_check",
+        json!({"stream":"[REMIND:what=call the dentist:on=2027-01-04:at=0900]"}),
+    );
+    assert!(!err, "{text}");
+    let (err, text) = call(
+        &s.addr,
+        path,
+        "runes_check",
+        json!({"stream":"[REMIND:what=call the dentist:on=2027-02-30]"}),
+    );
+    assert!(err);
+    assert!(text.contains("want a real date"), "{text}");
+
+    // Glyph form out, and back through explain.
+    let (err, glyphs) = call(
+        &s.addr,
+        path,
+        "runes_glyphs",
+        json!({"stream":"[PLAN:goal=move:step0=pack:step1=ship]"}),
+    );
+    assert!(!err, "{glyphs}");
+    assert!(!glyphs.starts_with("[PLAN"), "{glyphs}");
+    let (err, text) = call(&s.addr, path, "runes_explain", json!({ "stream": glyphs }));
+    assert!(!err, "{text}");
+    assert_eq!(text, "Plan move: 1) pack, 2) ship.");
+    let (err, ascii) = call(
+        &s.addr,
+        path,
+        "runes_glyphs",
+        json!({"stream": glyphs, "to": "ascii"}),
+    );
+    assert!(!err);
+    assert_eq!(ascii, "[PLAN:goal=move:step0=pack:step1=ship]");
+
+    // The token guards the endpoint.
+    let ping = r#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#;
+    assert_eq!(send(&s.addr, "POST", "/mcp", &[], ping).0, 401);
+    assert_eq!(
+        send(
+            &s.addr,
+            "POST",
+            "/mcp",
+            &[("Authorization", "Bearer t0k3n")],
+            ping
+        )
+        .0,
+        200
+    );
+    assert_eq!(send(&s.addr, "POST", "/mcp/wrong", &[], ping).0, 404);
+    assert_eq!(send(&s.addr, "GET", path, &[], "").0, 405);
+    assert_eq!(send(&s.addr, "GET", "/", &[], "").0, 200);
+}
+
+#[test]
+fn files_over_http_only_on_loopback() {
+    // On a loopback port, --files serves runes_batch.
+    let s = start(None, &["--files"]).unwrap();
+    let list = rpc(
+        &s.addr,
+        "/mcp",
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}),
+    );
+    assert_eq!(list["result"]["tools"][0]["name"], "runes_batch");
+    drop(s);
+
+    // On any other address the server refuses to start.
+    let out = Command::new(env!("CARGO_BIN_EXE_code-runes"))
+        .args(["mcp", "--http", "0.0.0.0:0", "--files"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("loopback"));
+}

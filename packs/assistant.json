@@ -1,0 +1,81 @@
+{
+  "name": "assistant",
+  "typed": true,
+  "values": { "class": "text" },
+  "intents": [
+    {
+      "name": "TASK",
+      "glyph": "📌",
+      "role": "message",
+      "doc": "Note a to-do",
+      "fields": [
+        { "field": "one", "name": "what", "required": true },
+        { "field": "one", "name": "whose", "kind": { "kind": "enum", "values": ["me", "assistant", "other"] } },
+        { "field": "one", "name": "due", "kind": "date" },
+        { "field": "one", "name": "priority", "kind": { "kind": "enum", "values": ["low", "normal", "high"] } },
+        { "field": "one", "name": "for" }
+      ]
+    },
+    {
+      "name": "REMIND",
+      "glyph": "⏰",
+      "role": "write",
+      "doc": "Set a reminder",
+      "fields": [
+        { "field": "one", "name": "what", "required": true },
+        { "field": "one", "name": "on", "required": true, "kind": "date" },
+        { "field": "one", "name": "at", "kind": "time" },
+        { "field": "one", "name": "repeat", "kind": { "kind": "enum", "values": ["none", "daily", "weekdays", "weekly", "monthly", "yearly"] } }
+      ]
+    },
+    {
+      "name": "MEET",
+      "glyph": "🤝",
+      "role": "write",
+      "doc": "Arrange a meeting",
+      "fields": [
+        { "field": "list", "stem": "who", "plural": "with", "min": 1 },
+        { "field": "one", "name": "about", "required": true },
+        { "field": "one", "name": "on", "kind": "date" },
+        { "field": "one", "name": "at", "kind": "time" },
+        { "field": "one", "name": "minutes", "kind": { "kind": "int_range", "min": 5, "max": 480} },
+        { "field": "one", "name": "place" }
+      ]
+    },
+    {
+      "name": "DRAFT",
+      "glyph": "✉",
+      "role": "write",
+      "doc": "Draft a message for a person to send",
+      "fields": [
+        { "field": "one", "name": "to", "required": true },
+        { "field": "one", "name": "channel", "required": true, "kind": { "kind": "enum", "values": ["email", "chat", "text", "letter"] } },
+        { "field": "one", "name": "about", "required": true },
+        { "field": "one", "name": "tone", "kind": { "kind": "enum", "values": ["warm", "plain", "formal", "brief"] } },
+        { "field": "one", "name": "by", "kind": "date" }
+      ]
+    },
+    {
+      "name": "SCHEDULE",
+      "glyph": "📅",
+      "role": "read",
+      "doc": "Look at the calendar",
+      "fields": [
+        { "field": "one", "name": "from", "required": true, "kind": "date" },
+        { "field": "one", "name": "until", "kind": "date" },
+        { "field": "one", "name": "who" }
+      ]
+    },
+    {
+      "name": "DONE",
+      "glyph": "🏁",
+      "role": "message",
+      "doc": "Result: a to-do is finished",
+      "fields": [
+        { "field": "one", "name": "what", "required": true },
+        { "field": "one", "name": "result" },
+        { "field": "one", "name": "on", "kind": "date" }
+      ]
+    }
+  ]
+}
