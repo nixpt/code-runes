@@ -7,6 +7,7 @@ import { Runes } from "./runes.js";
   const STORE = "rune-keyboard-v1";
   const PACKS = "rune-keyboard-packs-v1";
   const AGREEMENT = "rune-keyboard-agreement-v1";
+  const ROTATION_KEY = "rune-keyboard-rotation-key-v1";
   const GROUP_TITLES = { core: "Core intents", code: "Code pack" };
   const GRAMMAR_CORE_AND_CODE = 2;
   const GESTURES = [
@@ -147,8 +148,11 @@ import { Runes } from "./runes.js";
     let text = "";
     if (gestureOnly) text = tape[0].gesture;
     else if (fmt === "runes") text = tape.map(line).join("\n");
-    else if (fmt === "glyphs") text = tape.map(glyphForm).join("\n");
-    else text = res && res.glyph ? res.glyph : tape.map(glyphOf).join(" → ");
+    else if (fmt === "glyphs") {
+      const canon = tape.map(glyphForm).join("\n");
+      // A rotating agreement turns the glyph form; without one this is canon.
+      text = runes && agreement && agreement.rotation ? runes.glyphForm(canon) : canon;
+    } else text = res && res.glyph ? res.glyph : tape.map(glyphOf).join(" → ");
     $("copytext").textContent = text || " ";
     $("sample").hidden = !example;
     for (const b of document.querySelectorAll(".seg button")) b.setAttribute("aria-pressed", String(b.dataset.fmt === fmt));
@@ -443,10 +447,23 @@ import { Runes } from "./runes.js";
     return rows;
   }
 
+  const savedKey = () => {
+    try { return localStorage.getItem(ROTATION_KEY) || ""; } catch { return ""; }
+  };
+  function saveKey(k) {
+    try { k ? localStorage.setItem(ROTATION_KEY, k) : localStorage.removeItem(ROTATION_KEY); } catch { /* private mode */ }
+  }
+
   function renderAgreementExtras() {
     const pats = (agreement && agreement.patterns) || [];
+    const rot = agreement && agreement.rotation;
     $("ag-patterns").hidden = !pats.length;
     $("ag-decode-row").hidden = !pats.length;
+    $("ag-key-row").hidden = !rot;
+    if (rot) {
+      if (document.activeElement !== $("ag-key")) $("ag-key").value = savedKey();
+      $("ag-key").placeholder = savedKey() ? "the agreed key" : "the agreement needs a key";
+    }
     $("ag-patterns").innerHTML = pats.map((p, i) =>
       `<button type="button" class="b sm" data-pattern="${i}" title="${esc(p.means)}" aria-label="Insert ${esc(p.means)}">${esc(p.glyphs)}</button>`).join("");
     if (!pats.length) {
@@ -474,7 +491,9 @@ import { Runes } from "./runes.js";
     const a = JSON.parse(text);
     const pictures = {};
     for (const [k, p] of Object.entries(a.pictures || {})) pictures[k] = new URL(p, base).href;
-    agreement = { name: r.name, doc: a.doc || "", pictures, patterns: r.patterns || [] };
+    agreement = { name: r.name, doc: a.doc || "", pictures, patterns: r.patterns || [], rotation: r.rotation || null };
+    // The key is never in the agreement here: the browser keeps it.
+    if (agreement.rotation && savedKey()) runes.setRotationKey(savedKey());
     packTexts = [];
     spec = runes.spec();
     indexSpec();
@@ -515,14 +534,22 @@ import { Runes } from "./runes.js";
     }
     commit(tape.filter((r) => !r.gesture).concat(rows));
   });
+  $("ag-key").addEventListener("input", () => {
+    if (!runes || !agreement || !agreement.rotation) return;
+    const k = $("ag-key").value;
+    saveKey(k);
+    const r = runes.setRotationKey(k);
+    agreementStatus(r.ok ? "" : r.error);
+    renderTape();
+  });
   $("ag-decode").addEventListener("input", () => {
     const v = $("ag-decode").value;
-    const out = runes && agreement ? runes.expand(v) : "";
+    const out = runes && agreement ? runes.decode(v) : "";
     $("ag-decoded").hidden = !v.trim();
     $("ag-decoded").textContent = !v.trim()
       ? ""
       : out === v
-        ? `${v}: no agreed pattern in this agreement`
+        ? `${v}: no change (not a pattern, or already ASCII)`
         : out;
   });
   $("ag-select").addEventListener("change", async () => {

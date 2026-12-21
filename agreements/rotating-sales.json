@@ -1,0 +1,8 @@
+{
+  "name": "rotating-sales",
+  "doc": "A sales desk under a keyed rotation: the same glyph reads differently by position",
+  "packs": ["../packs/sales.json"],
+  "rotation": {
+    "block": 1
+  }
+}

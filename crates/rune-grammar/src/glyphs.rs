@@ -21,7 +21,7 @@ use crate::Grammar;
 
 const VS16: char = '\u{FE0F}';
 
-fn bare(glyph: &str) -> &str {
+pub(crate) fn bare(glyph: &str) -> &str {
     glyph.trim_end_matches(VS16)
 }
 

@@ -35,15 +35,23 @@
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use rune_grammar::agreement::{Agreement as SharedAgreement, Pattern};
-use rune_grammar::{load_pack_value, reglyph, Grammar, Pack};
+use rune_grammar::agreement::{Agreement as SharedAgreement, Pattern, RotationSpec};
+use rune_grammar::rotation::Rotation;
+use rune_grammar::{from_glyphs, load_pack_value, reglyph, Grammar, Pack};
 
 /// The process grammar, and what the agreement in force adds to it.
 struct Process {
     grammar: Grammar,
     agreement: Option<&'static str>,
     patterns: Vec<Pattern>,
+    /// The keyed rotation, once a key is known.
+    rotation: Option<Rotation>,
+    /// The agreement asks for rotation but no key was given.
+    wants_key: bool,
 }
+
+/// Environment variable holding the rotation key.
+pub const ROTATION_KEY_ENV: &str = "CODE_RUNES_ROTATION_KEY";
 
 static PROCESS: OnceLock<Process> = OnceLock::new();
 
@@ -122,6 +130,8 @@ pub struct Agreement {
     pub pictures: Vec<(String, String)>,
     /// Agreed glyph sequences and the streams they stand for.
     pub patterns: Vec<Pattern>,
+    /// Keyed rotation, if the agreement has one (the key may be here or not).
+    pub rotation: Option<RotationSpec>,
 }
 
 /// Read an agreement file and the packs it names, checking it whole: the
@@ -166,6 +176,7 @@ pub fn read_agreement(path: &Path) -> Result<Agreement, String> {
         glyphs: a.glyphs,
         pictures: a.pictures,
         patterns: a.patterns,
+        rotation: a.rotation,
     })
 }
 
@@ -212,25 +223,37 @@ pub fn gather(
 }
 
 /// The process grammar, and what the agreement adds to it.
-fn build_process(agreement: Option<&Path>, files: &[PathBuf]) -> Result<Process, String> {
+fn build_process(
+    agreement: Option<&Path>,
+    files: &[PathBuf],
+    key: Option<&str>,
+) -> Result<Process, String> {
     let (packs, read) = assemble(agreement, files)?;
     let name = read.as_ref().map(|a| a.name);
-    let patterns = read.map(|a| a.patterns).unwrap_or_default();
-    if name.is_none() && packs.len() == Grammar::core_and_code().packs().len() {
-        return Ok(Process {
-            grammar: Grammar::core_and_code(),
-            agreement: None,
-            patterns,
-        });
-    }
-    let grammar = Grammar::from_packs(packs).map_err(|e| match name {
-        Some(n) => format!("agreement {n}: {e}"),
-        None => e.to_string(),
-    })?;
+    let (patterns, spec) = read.map(|a| (a.patterns, a.rotation)).unwrap_or_default();
+    let grammar = if name.is_none() && packs.len() == Grammar::core_and_code().packs().len() {
+        Grammar::core_and_code()
+    } else {
+        Grammar::from_packs(packs).map_err(|e| match name {
+            Some(n) => format!("agreement {n}: {e}"),
+            None => e.to_string(),
+        })?
+    };
+    // The key: --rotation-key, then the env, then the agreement's own.
+    let env_key = std::env::var(ROTATION_KEY_ENV)
+        .ok()
+        .filter(|k| !k.is_empty());
+    let rotation = spec.as_ref().and_then(|s| {
+        key.or(env_key.as_deref())
+            .or(s.key.as_deref())
+            .map(|k| Rotation::new(&grammar, s.block, k))
+    });
     Ok(Process {
         grammar,
         agreement: name,
         patterns,
+        wants_key: spec.is_some() && rotation.is_none(),
+        rotation,
     })
 }
 
@@ -245,17 +268,33 @@ pub fn build_with(
     agreement: Option<&Path>,
     files: &[PathBuf],
 ) -> Result<(Grammar, Option<&'static str>), String> {
-    let p = build_process(agreement, files)?;
+    let p = build_process(agreement, files, None)?;
     Ok((p.grammar, p.agreement))
 }
 
 /// Fix the process grammar from `--pack` files (and the env). Call once,
 /// before [`grammar`]; a second call returns the grammar already fixed.
 pub fn init(agreement: Option<&Path>, files: &[PathBuf]) -> Result<Grammar, String> {
+    init_with(agreement, files, None)
+}
+
+/// [`init`], with `key` for an agreement that rotates (before
+/// [`ROTATION_KEY_ENV`] and the agreement's own inline key).
+pub fn init_with(
+    agreement: Option<&Path>,
+    files: &[PathBuf],
+    key: Option<&str>,
+) -> Result<Grammar, String> {
     if let Some(p) = PROCESS.get() {
         return Ok(p.grammar);
     }
-    let p = build_process(agreement, files)?;
+    let p = build_process(agreement, files, key)?;
+    if p.wants_key {
+        return Err(format!(
+            "agreement {} has a rotation: pass --rotation-key or set {ROTATION_KEY_ENV}",
+            p.agreement.unwrap_or("(unnamed)")
+        ));
+    }
     Ok(PROCESS.get_or_init(|| p).grammar)
 }
 
@@ -277,18 +316,44 @@ pub fn expand_patterns(text: &str) -> String {
     rune_grammar::agreement::expand(patterns(), text)
 }
 
+/// The keyed rotation of the agreement in force, if it has one and a key
+/// was given.
+pub fn rotation() -> Option<&'static Rotation> {
+    grammar();
+    PROCESS.get().and_then(|p| p.rotation.as_ref())
+}
+
+/// `text` read under the agreement in force: patterns expand, rotated glyphs
+/// turn back, and the glyph form becomes ASCII. Without an agreement it is
+/// the glyph form read as before.
+pub fn decode_stream(text: &str) -> String {
+    decode_stream_with(&grammar(), text)
+}
+
+/// [`decode_stream`] with an explicit grammar (the process rotation and
+/// patterns still apply).
+pub fn decode_stream_with(g: &Grammar, text: &str) -> String {
+    let text = match rotation() {
+        Some(r) => r.decode_stream(patterns(), text),
+        None => expand_patterns(text),
+    };
+    from_glyphs(g, &text)
+}
+
 /// The process grammar. Without [`init`], it is core + code + the packs in
 /// [`PACKS_ENV`]; a pack that fails to load is reported on stderr and the
 /// grammar falls back to core + code, so a bad pack never breaks a hook.
 pub fn grammar() -> Grammar {
     PROCESS
         .get_or_init(|| {
-            build_process(None, &[]).unwrap_or_else(|e| {
+            build_process(None, &[], None).unwrap_or_else(|e| {
                 eprintln!("code-runes: {e}; using core + code only");
                 Process {
                     grammar: Grammar::core_and_code(),
                     agreement: None,
                     patterns: Vec::new(),
+                    rotation: None,
+                    wants_key: false,
                 }
             })
         })
