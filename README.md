@@ -406,9 +406,10 @@ Run `code-runes mcp [--root DIR] [--config FILE]` as a stdio server. Tools:
 
 `code-runes mcp --http ADDR` serves MCP over HTTP at `/mcp`, with every tool
 but `runes_batch`: it reads no files, so it can be put on the internet and
-added as a custom connector. `CODE_RUNES_HTTP_TOKEN` guards it. The
-`Dockerfile` builds it with every domain pack, and `render.yaml` deploys it
-on Render. Setup:
+added as a custom connector. `CODE_RUNES_HTTP_TOKEN` guards it, and is
+required on any address but loopback. The `Dockerfile` builds it with every
+domain pack (run it with `-e CODE_RUNES_HTTP_TOKEN=...`), and `render.yaml`
+deploys it on Render. Setup:
 [docs/DUET.md](docs/DUET.md).
 
 ## CLI

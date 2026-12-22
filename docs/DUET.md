@@ -77,6 +77,9 @@ URL. Any of these work:
   docker run -p 8080:8080 -e CODE_RUNES_HTTP_TOKEN="$(openssl rand -hex 24)" code-runes
   ```
 
+  The image listens on `0.0.0.0`, so it needs `CODE_RUNES_HTTP_TOKEN`:
+  without it the server exits with status 2.
+
 - **Your laptop, through a tunnel** (for trying it): run the server on
   `127.0.0.1:8787` as above, then expose it, for example with
   `cloudflared tunnel --url http://127.0.0.1:8787`. It works only while
@@ -106,15 +109,21 @@ awake. Each push to the branch redeploys it.
 ## The token
 
 The hosted tools hold no secrets, but a public URL is open to anyone who
-finds it. Set `CODE_RUNES_HTTP_TOKEN` to a long random string, and the
-server then wants either:
+finds it. So a server on any address but loopback starts only with
+`CODE_RUNES_HTTP_TOKEN` set (not blank). Set it to a long random string, and
+the server then wants either:
 
 - `Authorization: Bearer TOKEN` on requests to `/mcp`, or
 - the URL `/mcp/TOKEN`, for clients that take only a URL, such as a custom
   connector.
 
 Any other path answers 404. Treat the URL with the token in it as a
-password: anyone with it can call the tools.
+password: anyone with it can call the tools. The `/mcp/TOKEN` form puts the
+token in the URL, so it can land in the logs of a proxy or hosting platform.
+Use the header where the client can send one, and change the token if such
+logs are exposed.
+
+A batch holds at most 64 messages and its response at most 4 MiB.
 
 ## Add it to Claude Duet
 

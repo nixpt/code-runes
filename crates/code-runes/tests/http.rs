@@ -235,3 +235,32 @@ fn files_over_http_only_on_loopback() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("loopback"));
 }
+
+#[test]
+fn beyond_loopback_only_with_a_token() {
+    for token in [None, Some(""), Some("  \t ")] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_code-runes"));
+        cmd.args(["mcp", "--http", "0.0.0.0:0"])
+            .env_remove("CODE_RUNES_PACKS")
+            .env_remove("CODE_RUNES_AGREEMENT")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        match token {
+            Some(t) => cmd.env("CODE_RUNES_HTTP_TOKEN", t),
+            None => cmd.env_remove("CODE_RUNES_HTTP_TOKEN"),
+        };
+        let mut child = cmd.spawn().unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stderr.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        // A server that did start would never exit on its own.
+        if line.contains("http://") {
+            let _ = child.kill();
+        }
+        let status = child.wait().unwrap();
+        assert_eq!(status.code(), Some(2), "{token:?}: {line}");
+        assert!(line.contains("CODE_RUNES_HTTP_TOKEN"), "{line}");
+    }
+}

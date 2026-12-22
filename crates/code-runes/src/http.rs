@@ -6,7 +6,12 @@
 //! event stream, so `GET /mcp` is `405`. `GET /` answers `200` for health
 //! checks.
 //!
-//! With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
+//! A batch holds at most [`MAX_BATCH`] messages and its response at most
+//! [`MAX_RESPONSE`] bytes; past either, or for an empty batch, the answer
+//! is JSON-RPC error `-32600`.
+//!
+//! A server that listens beyond loopback must have a token and refuses to
+//! start without one. With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
 //! and `/mcp/TOKEN` is the same endpoint for clients that can only be given
 //! a URL, such as a chat app's custom connector. Any other path is `404`.
 //!
@@ -28,6 +33,12 @@ pub const TOKEN_ENV: &str = "CODE_RUNES_HTTP_TOKEN";
 
 /// The largest request body read, in bytes.
 pub const MAX_BODY: usize = 1 << 20;
+
+/// The most messages one batch may hold.
+pub const MAX_BATCH: usize = 64;
+
+/// The largest batch response sent, in bytes.
+pub const MAX_RESPONSE: usize = 4 << 20;
 
 /// One HTTP request, as the router sees it.
 #[derive(Debug, Clone, Default)]
@@ -83,6 +94,56 @@ impl Response {
             body: String::new(),
             allow: None,
         }
+    }
+}
+
+/// The token of a `Bearer` authorization header. The scheme's name is
+/// case-insensitive (RFC 7235).
+fn bearer(authorization: &str) -> Option<&str> {
+    let (scheme, token) = authorization.split_once(' ')?;
+    scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
+/// A JSON-RPC "invalid request" answer to a whole batch.
+fn invalid_request(message: &str) -> Response {
+    Response::json(
+        400,
+        &json!({"jsonrpc": "2.0", "id": null,
+            "error": {"code": -32600, "message": format!("invalid request: {message}")}}),
+    )
+}
+
+/// Answer a batch, within [`MAX_BATCH`] and [`MAX_RESPONSE`].
+fn answer_batch(profile: &Profile, batch: &[Value]) -> Response {
+    if batch.is_empty() {
+        return invalid_request("empty batch");
+    }
+    if batch.len() > MAX_BATCH {
+        return invalid_request(&format!("batch of more than {MAX_BATCH} messages"));
+    }
+    let mut body = String::from("[");
+    for reply in batch.iter().filter_map(|m| handle_with(profile, m)) {
+        if body.len() > 1 {
+            body.push(',');
+        }
+        body.push_str(&reply.to_string());
+        // Stop here, so the replies still to come are never built. One
+        // byte is kept for the closing bracket.
+        if body.len() >= MAX_RESPONSE {
+            return invalid_request(&format!(
+                "batch response over {MAX_RESPONSE} bytes: send fewer messages at once"
+            ));
+        }
+    }
+    if body.len() == 1 {
+        return Response::empty(202);
+    }
+    body.push(']');
+    Response {
+        status: 200,
+        content_type: Some("application/json"),
+        body,
+        allow: None,
     }
 }
 
@@ -160,8 +221,8 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
         ("/mcp", Some(t)) => req
             .authorization
             .as_deref()
-            .and_then(|a| a.strip_prefix("Bearer "))
-            .is_some_and(|given| same(given.trim(), t)),
+            .and_then(bearer)
+            .is_some_and(|given| same(given, t)),
         (p, Some(t)) => match p.strip_prefix("/mcp/") {
             Some(given) => same(given, t) || same(&percent_decode(given), t),
             None => return Response::text(404, "not found"),
@@ -198,17 +259,7 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
         }
     };
     match msg {
-        Value::Array(batch) => {
-            let replies: Vec<Value> = batch
-                .iter()
-                .filter_map(|m| handle_with(profile, m))
-                .collect();
-            if replies.is_empty() {
-                Response::empty(202)
-            } else {
-                Response::json(200, &Value::Array(replies))
-            }
-        }
+        Value::Array(batch) => answer_batch(profile, &batch),
         one => match handle_with(profile, &one) {
             Some(r) => Response::json(200, &r),
             None => Response::empty(202),
@@ -221,7 +272,8 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
 pub struct Options {
     /// Address to listen on, such as `127.0.0.1:8787` or `0.0.0.0:8080`.
     pub addr: String,
-    /// The token to require; see the module docs.
+    /// The token to require; see the module docs. A blank one counts as
+    /// none.
     pub token: Option<String>,
     /// Worker threads.
     pub threads: usize,
@@ -247,6 +299,13 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
             opts.addr
         ));
     }
+    let token = opts.token.filter(|t| !t.trim().is_empty());
+    if token.is_none() && !is_loopback(&opts.addr) {
+        return Err(format!(
+            "listening on {} would serve anyone who can reach it: set {TOKEN_ENV} to a long random string, or listen on a loopback address (127.0.0.1:PORT)",
+            opts.addr
+        ));
+    }
     let server = tiny_http::Server::http(&opts.addr).map_err(|e| format!("{}: {e}", opts.addr))?;
     let at = match server.server_addr() {
         tiny_http::ListenAddr::IP(a) => a.to_string(),
@@ -260,7 +319,7 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
         } else {
             "hosted"
         },
-        if opts.token.is_some() {
+        if token.is_some() {
             ", token required"
         } else {
             ""
@@ -268,7 +327,7 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
     );
     let server = Arc::new(server);
     let profile = Arc::new(profile);
-    let token = Arc::new(opts.token);
+    let token = Arc::new(token);
     let workers: Vec<_> = (0..opts.threads.max(1))
         .map(|_| {
             let (server, profile, token) = (server.clone(), profile.clone(), token.clone());
@@ -380,6 +439,53 @@ mod tests {
             404
         );
         assert_eq!(route(&p, None, &post("/other", ping)).status, 404);
+    }
+
+    #[test]
+    fn bearer_scheme_in_any_case() {
+        let p = Profile::hosted();
+        let mut r = post("/mcp", r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#);
+        for given in ["bearer s3cret", "BEARER s3cret", "BeArEr  s3cret"] {
+            r.authorization = Some(given.into());
+            assert_eq!(route(&p, Some("s3cret"), &r).status, 200, "{given}");
+        }
+        for given in ["Basic s3cret", "Bearers3cret", "s3cret"] {
+            r.authorization = Some(given.into());
+            assert_eq!(route(&p, Some("s3cret"), &r).status, 401, "{given}");
+        }
+    }
+
+    fn invalid(r: &Response) -> bool {
+        let v: Value = serde_json::from_str(&r.body).unwrap();
+        r.status == 400 && v["error"]["code"] == -32600 && v["id"].is_null()
+    }
+
+    #[test]
+    fn batches_are_capped() {
+        let p = Profile::hosted();
+        let ping = json!({"jsonrpc":"2.0","id":1,"method":"ping"});
+        let batch = |m: &Value, n: usize| {
+            route(
+                &p,
+                None,
+                &post("/mcp", &Value::Array(vec![m.clone(); n]).to_string()),
+            )
+        };
+        let full = batch(&ping, MAX_BATCH);
+        assert_eq!(full.status, 200);
+        let replies: Vec<Value> = serde_json::from_str(&full.body).unwrap();
+        assert_eq!(replies.len(), MAX_BATCH);
+        assert!(invalid(&batch(&ping, MAX_BATCH + 1)));
+        assert!(invalid(&batch(&ping, 0)));
+        // Few messages, each with a long id that the reply echoes.
+        let long = json!({"jsonrpc":"2.0","id":"x".repeat(MAX_RESPONSE / 4),"method":"ping"});
+        let under = batch(&long, 3);
+        assert_eq!(under.status, 200);
+        assert!(under.body.len() <= MAX_RESPONSE);
+        assert!(invalid(&batch(&long, 4)));
+        // Only notifications: nothing to say.
+        let note = json!({"jsonrpc":"2.0","method":"notifications/initialized"});
+        assert_eq!(batch(&note, 2).status, 202);
     }
 
     #[test]

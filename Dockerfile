@@ -2,6 +2,8 @@
 # glyphs, guide, spec, from_order) over HTTP, with no file access.
 # See docs/DUET.md.
 #
+# It listens on 0.0.0.0, so it refuses to start without a token.
+#
 #   docker build -t code-runes .
 #   docker run -p 8080:8080 -e CODE_RUNES_HTTP_TOKEN=... code-runes
 FROM rust:1-slim-trixie AS build
