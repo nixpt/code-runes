@@ -130,8 +130,10 @@ zeros). These checks run on the wire form, before percent-decoding.
 
 In a typed pack the grammar enforces bool, int range, enum, date, time,
 money and code, and the FSM admits a prefix only if some valid value
-still starts with it (tested exhaustively for date and time). Packs
-beyond core and code come from JSON files; see [PACKS.md](PACKS.md).
+still starts with it (tested exhaustively for date and time). In a text
+pack an enum word may be non-ASCII (`café`); the parser and the FSM both
+compare it as UTF-8 bytes. Packs beyond core and code come from JSON
+files; see [PACKS.md](PACKS.md).
 
 ## The FSM
 

@@ -10,7 +10,8 @@
 //! The automaton is generic: any [`crate::Pack`] table plugs in. In a typed
 //! pack, bool, enum and int-range fields are confined byte by byte through
 //! [`crate::Kind::value_prefix_ok`] and closed through
-//! [`crate::Kind::value_ok`].
+//! [`crate::Kind::value_ok`]. An enum word may be non-ASCII in a text-class
+//! pack; it is matched as UTF-8 bytes, so a state may sit inside a character.
 //!
 //! The state set is finite: names and keys come from the spec, the param
 //! count is capped at [`MAX_PARAMS`] (so are the per-field use counts that
@@ -24,7 +25,7 @@
 
 use crate::codec::is_token_byte;
 use crate::spec::{Field, IntentSpec, ValueClass, MAX_PARAMS};
-use crate::Grammar;
+use crate::{Grammar, Kind};
 
 /// Index of an intent in the grammar: (pack, intent).
 type Ix = (u8, u8);
@@ -61,8 +62,9 @@ pub enum State {
         fi: u8,
         /// Token length so far.
         len: u16,
-        /// Value so far, for grammar-checked kinds.
-        prefix: String,
+        /// Value bytes so far, for grammar-checked kinds. They may end
+        /// inside a UTF-8 character of an enum word.
+        prefix: Vec<u8>,
     },
     /// A complete rune; only end of sequence may follow.
     Done,
@@ -149,7 +151,16 @@ fn value_start(ix: Ix, mut used: Used, fi: u8) -> State {
         used,
         fi,
         len: 0,
-        prefix: String::new(),
+        prefix: Vec::new(),
+    }
+}
+
+/// Can these value bytes still grow into a value of `kind`? Enum words are
+/// compared as bytes; every other checked kind is ASCII.
+fn prefix_ok(kind: Kind, p: &[u8]) -> bool {
+    match kind {
+        Kind::Enum { values } => values.iter().any(|v| v.as_bytes().starts_with(p)),
+        _ => std::str::from_utf8(p).is_ok_and(|p| kind.value_prefix_ok(p)),
     }
 }
 
@@ -280,7 +291,8 @@ fn transition(g: &Grammar, state: &State, b: u8) -> State {
                 ValueClass::Text => true,
                 ValueClass::Token { .. } => *len >= 1,
             };
-            let can_end = class_end && (!checked || kind.value_ok(prefix));
+            let can_end = class_end
+                && (!checked || std::str::from_utf8(prefix).is_ok_and(|v| kind.value_ok(v)));
             match b {
                 b':' if can_end && can_add(intent, used) => {
                     KeyPrefix(*ix, String::new(), used.clone())
@@ -296,13 +308,8 @@ fn transition(g: &Grammar, state: &State, b: u8) -> State {
                     };
                     let mut p = prefix.clone();
                     if checked {
-                        // Value bytes here are ASCII for tokens; for text a
-                        // non-ASCII byte can never extend a typed value.
-                        if !b.is_ascii() {
-                            return Error;
-                        }
-                        p.push(b as char);
-                        if !kind.value_prefix_ok(&p) {
+                        p.push(b);
+                        if !prefix_ok(kind, &p) {
                             return Error;
                         }
                     }
@@ -380,6 +387,39 @@ mod tests {
         // finish: every offered byte keeps a complete rune reachable.
         assert_eq!(dead_states(&core), Vec::<State>::new());
         assert_eq!(dead_states(&code), Vec::<State>::new());
+    }
+
+    #[test]
+    fn non_ascii_enum_words_are_walked_byte_by_byte() {
+        // `é` and `è` share their first byte, so the walk forks mid-character.
+        let pack = crate::load_pack(
+            r#"{"name":"cafe","intents":[{"name":"ORDER","role":"read","doc":"x","fields":[
+                {"field":"one","name":"drink","kind":{"kind":"enum",
+                 "values":["café","cafè","tea","咖啡"]}}]}]}"#,
+        )
+        .unwrap();
+        let g = Grammar::new(Box::leak(Box::new([pack])));
+        assert_eq!(dead_states(&graph(g)), Vec::<State>::new());
+
+        let mut f = Fsm::new(g);
+        assert!(f.feed("[ORDER:drink=caf"));
+        assert_eq!(f.allowed_bytes(), vec![0xC3]);
+        assert!(f.step(0xC3));
+        // Inside the character: only its second bytes, no early close.
+        assert_eq!(f.allowed_bytes(), vec![0xA8, 0xA9]);
+        assert!(f.step(0xA9));
+        assert_eq!(f.allowed_bytes(), vec![b']']);
+
+        for ok in ["café", "cafè", "tea", "咖啡"] {
+            let line = format!("[ORDER:drink={ok}]");
+            assert!(crate::parse_line(&g, &line).is_ok(), "{line}");
+            assert!(Fsm::accepts(&g, &line), "{line}");
+        }
+        for bad in ["caf", "cafe", "cafê", "咖", "téa"] {
+            let line = format!("[ORDER:drink={bad}]");
+            assert!(crate::parse_line(&g, &line).is_err(), "{line}");
+            assert!(!Fsm::accepts(&g, &line), "{line}");
+        }
     }
 
     #[test]
