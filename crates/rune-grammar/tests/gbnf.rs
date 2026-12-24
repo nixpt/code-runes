@@ -59,7 +59,7 @@ static TYPED_TEXT: Pack = Pack {
                     name: "class",
                     required: false,
                     kind: Kind::Enum {
-                        values: &["eco", "biz", "first class"],
+                        values: &["eco", "biz", "first class", "café", "咖啡"],
                     },
                 },
                 Field::One {
