@@ -1,0 +1,102 @@
+@caison { version: "1.0" }
+# code-runes milestones. Written by arisu (crushers-hub lane) on 2026-12-22 from the git log, tags v0.1.0/v0.2.0,
+# merged PRs #1-#19, open PRs #20/#23/#24 and open issues #21/#22/#25. README and docs/ keep the prose.
+
+schema: "milestones/1"
+
+project: {
+  name: "code-runes"
+  kind: "repo"
+  lifecycle: "shipped" @verified { at: "2026-12-22", by: "arisu" }
+  lifecycle_since: "2026-12-10"
+  root: "501f567d9cb1d6dab5e40b6ee046643cafa5d364"
+  summary: "0.1.0 and 0.2.0 are tagged and on crates.io. Open: grammar export for constrained decoding (#23), HTTP serving (#24), keyed rotation (#20)."
+  north_star: "a compact, checkable intent language that agents and people read and write: one table-driven grammar, packs per domain, tools to check, explain and translate, and decoders confined to it"
+  stewards: ["arisu", "chota"]
+  evidence: {
+    default_branch: "main"
+    registries: [{ registry: "crates.io", name: "code-runes" }]
+  }
+}
+
+milestones: [
+  {
+    id: "M0"
+    title: "Grammar, code pack, executor, MCP server, first release"
+    status: "done" @verified { at: "2026-12-22", by: "arisu" }
+    started_at: "2026-12-09"
+    done_at: "2026-12-10"
+    version: "0.1.0"
+    done_when: [
+      { claim: "v0.1.0 tagged", check: { kind: "tag", pattern: "v0.1.0" } },
+      { claim: "0.1.0 on crates.io", check: { kind: "published", registry: "crates.io", name: "code-runes", version: "0.1.0" } },
+    ]
+  },
+  {
+    id: "M1"
+    title: "Readable both ways: explain, glyph form, envelopes, translate, economy rule"
+    status: "done" @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M0"]
+    done_at: "2026-12-10"
+    done_when: [
+      { claim: "explain, glyphs, envelope, translate and economy merged (PRs #4-#9)", check: { kind: "merged", pr: "9" } },
+    ]
+  },
+  {
+    id: "M2"
+    title: "Packs and agreements: field packs, clash check, glyph agreements, keyboard, font; release 0.2.0"
+    status: "done" @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M1"]
+    done_at: "2026-12-10"
+    version: "0.2.0"
+    done_when: [
+      { claim: "v0.2.0 tagged", check: { kind: "tag", pattern: "v0.2.0" } },
+      { claim: "0.2.0 on crates.io", check: { kind: "published", registry: "crates.io", name: "code-runes", version: "0.2.0" } },
+      { claim: "runes mode merged (PR #19)", check: { kind: "merged", pr: "19" } },
+    ]
+  },
+  {
+    id: "M3"
+    title: "Decoders confined to the grammar: GBNF and Lark export"
+    status: "active" @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M2"]
+    tickets: ["#21"]
+    done_when: [
+      { claim: "GBNF/Lark export merged (PR #23, closes #21)", check: { kind: "merged", pr: "23" } },
+      "parse_line, Fsm and the exported grammar agree on non-ASCII values (#25)",
+    ]
+    notes: "#23 is with perseus. #25 is the Fsm/parser split perseus found; it was on main before #23."
+  },
+  {
+    id: "M4"
+    title: "Remote clients: code-runes over HTTP (Claude Duet and others)"
+    status: "active" @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M2"]
+    done_when: [
+      { claim: "HTTP serving merged (PR #24)", check: { kind: "merged", pr: "24" } },
+      "a non-loopback bind refuses to start without a token; batch length and response size are capped",
+    ]
+    notes: "Review fixes are on the PR branch: a non-loopback bind needs a token, and batches are capped. Merging deploys nothing: no hosting is connected."
+  },
+  {
+    id: "M5"
+    title: "Agreements: keyed rotation"
+    status: "planned" @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M2"]
+    done_when: [
+      { claim: "keyed rotation merged (PR #20)", check: { kind: "merged", pr: "20" } },
+    ]
+    notes: "PR #20 is open since 2026-12-10. It is rebased and reviewed after #23 and #24 land."
+  },
+  {
+    id: "M6"
+    title: "swarm pack: HANDOFF / DONE / BLOCKED / NEED for agents coordinating a plan"
+    status: "planned" ~0.5 @verified { at: "2026-12-22", by: "arisu" }
+    depends_on: ["M2"]
+    tickets: ["#22"]
+    done_when: [
+      { claim: "a swarm pack ships in packs/", check: { kind: "file", path: "packs/swarm.json" } },
+    ]
+    notes: "Issue #22 only; no branch yet. The pack's file name is a guess until the work starts."
+  },
+]
