@@ -16,8 +16,15 @@
 //! read), the time to send both ([`READ_TIMEOUT`]) and the connections
 //! served at once ([`Options::threads`]). The token is checked before the
 //! body is read. Of those connections only [`MAX_WORKING`] are answered at
-//! a time, which bounds the memory the work takes; one still waiting when
-//! its deadline passes gets `503`.
+//! a time, each keeping its place until its response is sent
+//! ([`SEND_TIMEOUT`] in all), so unread responses do not pile up; one still
+//! waiting when its read deadline passes gets `503`.
+//!
+//! That bounds how many requests hold memory, not how much each takes. In a
+//! release build on x86-64 Linux, 64 clients slowly reading 3.6 MB
+//! responses peaked at 58 MiB, but 64 calls of 1 MB whose responses are
+//! built and then refused as too large peaked at 692 MiB, and were killed
+//! under a 512 MiB limit.
 //!
 //! A server that listens beyond loopback must have a token and refuses to
 //! start without one. With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
@@ -37,7 +44,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
-use crate::mcp::{handle_with, Profile};
+use crate::mcp::{handle_with, Profile, MAX_ORDER};
 
 /// Environment variable holding the token the server requires, if any.
 pub const TOKEN_ENV: &str = "CODE_RUNES_HTTP_TOKEN";
@@ -60,8 +67,13 @@ pub const MAX_WORKING: usize = 4;
 /// How long a client has to send its whole request.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// How long one write of the response may block.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a client has to take its whole response. The request's place
+/// among the [`MAX_WORKING`] is held until then.
+pub const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The send buffer asked of the kernel for each connection (Linux, which
+/// doubles it), so that a response a client has not read stays with us.
+const SEND_BUFFER: i32 = 128 << 10;
 
 /// The stack of a connection's thread. Parsing nested input recurses, and at
 /// [`MAX_BRACKETS`](crate::caison_io::MAX_BRACKETS) levels needs 1.4 MiB
@@ -152,6 +164,15 @@ fn answer_batch(profile: &Profile, batch: &[Value]) -> Response {
     }
     if batch.len() > MAX_BATCH {
         return invalid_request(&format!("batch of more than {MAX_BATCH} messages"));
+    }
+    // The single-order cap, for all the orders of a batch together.
+    let orders: usize = batch
+        .iter()
+        .filter_map(|m| m["params"]["arguments"]["caison"].as_str())
+        .map(str::len)
+        .sum();
+    if orders > MAX_ORDER {
+        return invalid_request(&format!("orders over {MAX_ORDER} bytes in one batch"));
     }
     let mut body = String::from("[");
     for reply in batch.iter().filter_map(|m| handle_with(profile, m)) {
@@ -364,6 +385,7 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
         }
     }
     let listener = TcpListener::bind(&opts.addr).map_err(|e| format!("{}: {e}", opts.addr))?;
+    bound_send_buffer(&listener);
     let at = listener
         .local_addr()
         .map_err(|e| format!("{}: {e}", opts.addr))?;
@@ -422,6 +444,43 @@ impl Drop for Slot {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// Set the send buffer of `listener`, which its connections inherit.
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+fn bound_send_buffer(listener: &TcpListener) {
+    use std::os::fd::AsRawFd;
+    extern "C" {
+        fn setsockopt(fd: i32, level: i32, name: i32, value: *const i32, len: u32) -> i32;
+    }
+    /// `SOL_SOCKET` and `SO_SNDBUF`, as these architectures number them.
+    const SOL_SOCKET: i32 = 1;
+    const SO_SNDBUF: i32 = 7;
+    // SAFETY: the declaration matches the C one for an `int` option, the
+    // descriptor is open, and the value outlives the call.
+    let failed = unsafe {
+        setsockopt(
+            listener.as_raw_fd(),
+            SOL_SOCKET,
+            SO_SNDBUF,
+            &SEND_BUFFER,
+            std::mem::size_of::<i32>() as u32,
+        )
+    };
+    if failed != 0 {
+        eprintln!("code-runes: {}", io::Error::last_os_error());
+    }
+}
+
+#[cfg(not(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+)))]
+fn bound_send_buffer(_: &TcpListener) {
+    let _ = SEND_BUFFER;
 }
 
 /// A counting semaphore.
@@ -655,20 +714,41 @@ fn read_body(from: &mut Incoming, framing: &Framing) -> Result<Vec<u8>, Response
     Ok(body)
 }
 
-/// Read one request and answer it. The flag says whether some of the request
-/// may still be unread. `None` if the client left before sending a head.
-fn answer(
+/// What to send back for one request.
+struct Answer<'a> {
+    method: String,
+    resp: Response,
+    /// Some of the request may still be unread.
+    unread: bool,
+    /// Held until the response is sent.
+    _permit: Option<Permit<'a>>,
+}
+
+impl<'a> Answer<'a> {
+    fn new(method: String, resp: Response, unread: bool) -> Option<Self> {
+        Some(Answer {
+            method,
+            resp,
+            unread,
+            _permit: None,
+        })
+    }
+}
+
+/// Read one request and answer it. `None` if the client left before sending a
+/// head.
+fn answer<'a>(
     profile: &Profile,
     token: Option<&str>,
-    work: &Permits,
+    work: &'a Permits,
     stream: &TcpStream,
-) -> Option<(String, Response, bool)> {
+) -> Option<Answer<'a>> {
     let mut from = Incoming {
         stream,
         buf: Vec::new(),
         deadline: Instant::now() + READ_TIMEOUT,
     };
-    let refuse = |r| Some((String::new(), r, true));
+    let refuse = |r| Answer::new(String::new(), r, true);
     let head = match from.until(b"\r\n\r\n", MAX_HEAD) {
         Ok(Some(head)) => head,
         Ok(None) => return refuse(Response::text(431, "request head too large")),
@@ -687,26 +767,32 @@ fn answer(
     let has_body = !matches!(framing, Framing::Length(0));
     // A length over the cap is refused on its word, whoever sent it.
     if matches!(framing, Framing::Length(n) if n > MAX_BODY) {
-        return Some((method, too_large(), true));
+        return Answer::new(method, too_large(), true);
     }
     if let Some(r) = gate(profile, token, &req) {
-        return Some((method, r, has_body));
+        return Answer::new(method, r, has_body);
     }
     if expects_continue && has_body {
         let mut to = stream;
-        if to.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").is_err() {
+        if stream.set_write_timeout(Some(SEND_TIMEOUT)).is_err()
+            || to.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").is_err()
+        {
             return None;
         }
     }
     req.body = match read_body(&mut from, &framing) {
         Ok(body) => body,
-        Err(r) => return Some((method, r, true)),
+        Err(r) => return Answer::new(method, r, true),
     };
-    let resp = match work.take(from.deadline) {
-        Some(_permit) => route(profile, token, &req),
-        None => Response::text(503, "server busy"),
+    let Some(permit) = work.take(from.deadline) else {
+        return Answer::new(method, Response::text(503, "server busy"), false);
     };
-    Some((method, resp, false))
+    Some(Answer {
+        method,
+        resp: route(profile, token, &req),
+        unread: false,
+        _permit: Some(permit),
+    })
 }
 
 fn reason(status: u16) -> &'static str {
@@ -742,20 +828,40 @@ fn send(stream: &mut TcpStream, method: &str, resp: &Response) -> io::Result<()>
         head.push_str(&format!("Allow: {allow}\r\n"));
     }
     head.push_str("\r\n");
+    let deadline = Instant::now() + SEND_TIMEOUT;
+    write_by(stream, head.as_bytes(), deadline)?;
     if method != "HEAD" {
-        head.push_str(&resp.body);
+        write_by(stream, resp.body.as_bytes(), deadline)?;
     }
-    stream.write_all(head.as_bytes())
+    Ok(())
+}
+
+/// `write_all` under one deadline for all of it.
+fn write_by(stream: &mut TcpStream, mut bytes: &[u8], deadline: Instant) -> io::Result<()> {
+    while !bytes.is_empty() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        stream.set_write_timeout(Some(left))?;
+        match stream.write(bytes) {
+            Ok(0) => return Err(ErrorKind::WriteZero.into()),
+            Ok(n) => bytes = &bytes[n..],
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 fn serve_connection(profile: &Profile, token: Option<&str>, work: &Permits, mut stream: TcpStream) {
-    if stream.set_write_timeout(Some(WRITE_TIMEOUT)).is_err() {
-        return;
-    }
-    let Some((method, resp, unread)) = answer(profile, token, work, &stream) else {
+    let Some(answer) = answer(profile, token, work, &stream) else {
         return;
     };
-    if send(&mut stream, &method, &resp).is_err() || !unread {
+    let sent = send(&mut stream, &answer.method, &answer.resp);
+    let unread = answer.unread;
+    drop(answer);
+    if sent.is_err() || !unread {
         return;
     }
     // Closing on unread bytes resets the connection, which can lose the

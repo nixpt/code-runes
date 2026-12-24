@@ -30,10 +30,17 @@ cannot do, so you can decide where to run it.
   over 64 messages, or a response over 4 MiB, is refused.
 - The token is checked before the body is read. A client has 10 seconds to
   send its request, and 64 connections are served at once; more get `503`.
-  Only 4 are worked on at a time; one still waiting at its deadline gets
-  `503`.
-  There is no per-client limit, so one client can fill those 64. Put a proxy
-  in front if that matters.
+  Only 4 are worked on at a time, each until its response is sent (10 seconds
+  at most); one still waiting at its deadline gets `503`. A large call can
+  take about 170 MiB while it is worked on, so give the server at least
+  1 GiB: under a 512 MiB limit, concurrent large calls get it killed.
+  There is no per-client limit, so one client can fill those 64, even without
+  the token and by sending nothing. `GET /` then answers `503` too, so a
+  host's health check fails (`render.yaml` checks `/`). No slot is kept for
+  health checks: the same silent connections would fill it, as the server
+  cannot tell them apart before they send. Put a proxy in front if that
+  matters.
+- A CAISON order over 32 KiB is refused, also summed over a batch.
 - `--files` adds `runes_batch`, with the rules below. The server then
   starts only on a loopback address, and refuses any request whose
   `Origin` is not a page on this machine, so a web page you visit cannot

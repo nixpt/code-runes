@@ -301,6 +301,10 @@ pub fn check_stream_budget(text: &str, budget: Budget) -> (String, bool) {
     (out, all_ok)
 }
 
+/// The largest CAISON order, in bytes, that `runes_from_order` takes. The
+/// parser's time grows with the square of a run of spaces.
+pub const MAX_ORDER: usize = 32 << 10;
+
 /// Convert an order to stream text plus notes.
 pub fn order_text(caison: &str) -> Result<(String, String), String> {
     let conv = order_to_ops(caison)?;
@@ -393,6 +397,9 @@ fn call_tool(profile: &Profile, params: &Value) -> Value {
             text_result(out, !ok)
         }
         "runes_spec" => text_result(crate::packs::grammar().to_json().to_string(), false),
+        "runes_from_order" if arg("caison").len() > MAX_ORDER => {
+            text_result(format!("order over {MAX_ORDER} bytes"), true)
+        }
         "runes_from_order" => match order_text(&arg("caison")) {
             Ok((stream, notes)) if notes.is_empty() => text_result(stream, false),
             Ok((stream, notes)) => text_result(format!("{stream}\n\nnotes:\n{notes}"), false),

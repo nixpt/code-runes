@@ -394,7 +394,7 @@ fn hostile_orders_are_answered_at_once() {
         (r#"runes: [ { op: "PLAN" ]"#.to_string(), ""),
         (deep(1024), "no `runes` array"),
         (deep(2000), "brackets"),
-        (deep(200_000), "brackets"),
+        (deep(10_000), "brackets"),
     ] {
         let (err, text) = call(
             &s.addr,
@@ -456,4 +456,79 @@ fn many_large_calls_at_once_fit_in_2_gib() {
         json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
     );
     assert!(list["result"]["tools"].is_array(), "{list}");
+}
+
+/// The most memory the server has used, in MiB.
+#[cfg(target_os = "linux")]
+fn peak_mib(s: &Server) -> u64 {
+    let status = std::fs::read_to_string(format!("/proc/{}/status", s.child.id())).unwrap();
+    let line = status.lines().find(|l| l.starts_with("VmHWM:")).unwrap();
+    line.split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse::<u64>()
+        .unwrap()
+        / 1024
+}
+
+/// 64 clients that never read a large reply: replies are not piled up, and
+/// the server still answers.
+#[cfg(target_os = "linux")]
+#[test]
+fn slow_readers_do_not_pile_up_replies() {
+    let s = start(Some("t0k3n"), &[]).unwrap();
+    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
+        {"name":"runes_check","arguments":{"stream":"x\n".repeat(60_000)}}})
+    .to_string();
+    let (status, body) = send(&s.addr, "POST", "/mcp/t0k3n", &[], &msg);
+    assert_eq!(status, 200);
+    assert!(body.len() > 2 << 20, "{} bytes", body.len());
+    let one = peak_mib(&s);
+    let req = format!(
+        "POST /mcp/t0k3n HTTP/1.1\r\nContent-Length: {}\r\n\r\n{msg}",
+        msg.len()
+    );
+    let slow: Vec<TcpStream> = (0..63)
+        .map(|_| {
+            let mut c = TcpStream::connect(&s.addr).unwrap();
+            c.write_all(req.as_bytes()).unwrap();
+            c
+        })
+        .collect();
+    let started = Instant::now();
+    let (status, _) = send(
+        &s.addr,
+        "POST",
+        "/mcp/t0k3n",
+        &[],
+        r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#,
+    );
+    assert!([200, 503].contains(&status), "{status}");
+    assert!(started.elapsed() < Duration::from_secs(20));
+    // MAX_WORKING replies and their work, not 63.
+    let peak = peak_mib(&s);
+    assert!(peak < one * 8 + 64, "{peak} MiB, {one} MiB for one");
+    drop(slow);
+}
+
+#[test]
+fn a_long_order_is_refused_before_it_is_parsed() {
+    let s = start(None, &[]).unwrap();
+    let order = |n: usize| format!("a: x{}", " ".repeat(n - 4));
+    let call_msg = |n: usize| {
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
+            {"name":"runes_from_order","arguments":{"caison": order(n)}}})
+    };
+    let started = Instant::now();
+    let (err, text) = call(
+        &s.addr,
+        "/mcp",
+        "runes_from_order",
+        json!({"caison": order(200_000)}),
+    );
+    assert!(err && text.contains("order over"), "{text}");
+    let batch = Value::Array(vec![call_msg(20_000), call_msg(20_000)]);
+    let (status, body) = send(&s.addr, "POST", "/mcp", &[], &batch.to_string());
+    assert!(status == 400 && body.contains("orders over"), "{body}");
+    assert!(started.elapsed() < Duration::from_secs(5));
 }

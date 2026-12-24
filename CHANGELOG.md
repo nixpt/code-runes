@@ -28,8 +28,13 @@
   deadline, a 16 KiB head cap and at most 64 connections. The 4 MiB response
   cap also covers single replies.
 - A token ending in `/` or containing `?` is refused at start.
-- At most 4 requests are worked on at once, of the 64 connections open, so
-  many large calls no longer run the server out of memory. A request still
-  waiting at its deadline is answered `503`. `mcp --http` also keeps glibc
-  to 4 allocation arenas, so idle connections do not use up an address-space
-  limit. A single oversized reply is still built in full before it is refused.
+- At most 4 requests are worked on at once, of the 64 connections open, and
+  each keeps its place until its response is sent, within 10 seconds. A
+  request still waiting at its deadline is answered `503`. `mcp --http` also
+  keeps glibc to 4 allocation arenas. Measured (release, x86-64 Linux): 64
+  slow readers of 3.6 MB responses peak at 58 MiB; 64 calls of 1 MB with
+  oversized responses peak at 692 MiB, enough to be killed under a 512 MiB
+  limit, because such a response is built in full before it is refused.
+- A CAISON order over 32 KiB is refused, also summed over a batch: parsing
+  time grows with the square of a run of spaces (0.33 s at 32 KiB, 11.9 s at
+  200 KB).
