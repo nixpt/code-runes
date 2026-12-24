@@ -37,6 +37,7 @@ pub mod economy;
 pub mod envelope;
 pub mod explain;
 pub mod fsm;
+pub mod gbnf;
 pub mod glyphs;
 pub mod packfile;
 pub mod spec;
@@ -49,6 +50,7 @@ pub use economy::{economy, over_budget, Budget, Note};
 pub use envelope::{chain_confidence, Envelope, EnvelopeError, Sender};
 pub use explain::{explain, explain_stream, Explained};
 pub use fsm::Fsm;
+pub use gbnf::{to_gbnf, to_lark, ExportError, ExportOptions};
 pub use glyphs::{expand_typed, from_glyphs, to_glyphs, typed_glyph};
 pub use packfile::{load_pack, load_pack_value, pack_clashes, reglyph, Clash, PackError};
 pub use spec::{

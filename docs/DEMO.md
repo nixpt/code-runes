@@ -15,8 +15,13 @@ transformers.js 4.3.2 (ONNX Runtime Web 1.31 dev, wasm backend). A custom
 every sampled token and sets every other logit to `-Infinity`; end of
 sequence is admitted only when the stream ends in a complete rune. The mask
 walks the model's 49,152-token byte table as a trie from the current `Fsm`
-state, pruning at the first rejected byte. No GBNF or second grammar: the
+state, pruning at the first rejected byte. No hand-written second grammar: the
 prompt's grammar section, the mask and the validator read the same spec table.
+The demo keeps the token mask rather than the exported GBNF: the browser
+runtime has no grammar engine, and the mask comes straight from `Fsm`, so it
+admits every field order the parser does. Engines that take a grammar
+instead of a mask, such as llama.cpp, get one generated from the same table;
+see "GBNF export" in GRAMMAR.md.
 
 The system prompt plus eight example turns (698 tokens) is run once after
 load and its key/value cache is reused for every request, so a request only

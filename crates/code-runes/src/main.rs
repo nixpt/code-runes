@@ -16,6 +16,8 @@ usage:
   code-runes run [--root DIR] [--config FILE] [STREAM|-]   run read-only runes, print results
   code-runes check [--max-runes N] [STREAM|-]              validate + lint + economy notes, canonical forms
   code-runes spec [--json]                                 print the grammar
+  code-runes gbnf [--lark] [--max-runes N]                 the canonical rune form as a GBNF grammar
+                                                           (llama.cpp); --lark: Lark for llguidance
   code-runes order FILE                                    CAISON order -> rune stream
   code-runes glyphs [--full] [STREAM|-]                    glyph line; --full: the whole stream in glyph form
   code-runes unglyph [STREAM|-]                            glyph form -> ASCII compact stream
@@ -87,6 +89,7 @@ fn real_main() -> Result<ExitCode, String> {
     let mut json = false;
     let mut full = false;
     let mut plain = false;
+    let mut lark = false;
     let mut max_runes = None;
     let mut context = None;
     let mut pack_files: Vec<PathBuf> = Vec::new();
@@ -99,6 +102,7 @@ fn real_main() -> Result<ExitCode, String> {
             "--json" => json = true,
             "--full" => full = true,
             "--plain" => plain = true,
+            "--lark" => lark = true,
             "--max-runes" => {
                 let n: usize = args
                     .next()
@@ -189,6 +193,17 @@ fn real_main() -> Result<ExitCode, String> {
                     );
                 }
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        "gbnf" => {
+            let opts = rune_grammar::ExportOptions { max_runes };
+            let out = if lark {
+                rune_grammar::to_lark(&grammar, &opts)
+            } else {
+                rune_grammar::to_gbnf(&grammar, &opts)
+            }
+            .map_err(|e| e.to_string())?;
+            print!("{out}");
             Ok(ExitCode::SUCCESS)
         }
         "order" => {

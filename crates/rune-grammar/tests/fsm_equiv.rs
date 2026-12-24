@@ -29,7 +29,7 @@ static DEMO: Pack = Pack {
                     name: "gear",
                     required: false,
                     kind: Kind::Enum {
-                        values: &["low", "hi"],
+                        values: &["low", "hi", "café"],
                     },
                 },
                 Field::One {
@@ -120,6 +120,8 @@ const VALUE_ATOMS: &[&str] = &[
     "struct",
     "low",
     "hi",
+    "café",
+    "caf",
 ];
 
 fn gen_line(rng: &mut Rng, g: &Grammar) -> String {
@@ -266,6 +268,11 @@ fn fsm_equals_validator_for_a_plugged_in_typed_vocabulary() {
     assert!(!Fsm::accepts(&g, "[MOVE:speed=65]"));
     assert!(!Fsm::accepts(&g, "[MOVE:speed=0]"));
     assert!(!Fsm::accepts(&g, "[MOVE:speed=8:gear=mid]"));
+    for line in ["[MOVE:speed=8:gear=café]", "[MOVE:gear=café:speed=8]"] {
+        assert!(parse_line(&g, line).is_ok(), "{line}");
+        assert!(Fsm::accepts(&g, line), "{line}");
+    }
+    assert!(!Fsm::accepts(&g, "[MOVE:speed=8:gear=caf]"));
 }
 
 #[test]
