@@ -11,7 +11,44 @@ cannot do, so you can decide where to run it.
   pointer, and the agent has to use its own tools (and their permission
   prompts) to act on them.
 - The server writes no files, starts no processes and opens no network
-  connections. It speaks MCP over stdin and stdout only.
+  connections. It speaks MCP over stdin and stdout, or over HTTP when
+  started with `--http` (below).
+
+## Over HTTP (`code-runes mcp --http ADDR`)
+
+- By default the HTTP server has no `runes_batch` and no working root: it
+  reads no files. Its tools only parse, check, explain and convert the text
+  they are sent. This is the mode to put on the internet.
+- `CODE_RUNES_HTTP_TOKEN` requires a token, as `Authorization: Bearer` on
+  `/mcp` or in the path `/mcp/TOKEN`; it is compared in constant time.
+  Without it, anyone who can reach the port can call the tools, so the
+  server refuses to start on any address but loopback unless the token is
+  set and not blank. A tunnel to a loopback port needs a token too.
+- The `/mcp/TOKEN` form can land in proxy or platform logs.
+- Request bodies over 1 MiB are refused, from the declared length before any
+  of it is read. The request line and headers are capped at 16 KiB. A batch
+  over 64 messages, or a response over 4 MiB, is refused.
+- The token is checked before the body is read. A client has 10 seconds to
+  send its request, and 64 connections are served at once; more get `503`.
+  Only 4 are worked on at a time, each until its response is sent (10 seconds
+  at most); one still waiting at its deadline gets `503`.
+- A stream of more than 1000 runes or an argument over 64 KiB is refused,
+  and so is a body with more than 10,000 arrays, objects and commas. With
+  these, the worst load measured (release, x86-64 Linux, hosted tools, 64
+  connections) stayed under 90 MiB. `runes_batch` (`--files`) was not
+  measured.
+- There is no per-client limit, so one client can fill those 64, even without
+  the token and by sending nothing. `GET /` then answers `503` too, so a
+  host's health check fails (`render.yaml` checks `/`). No slot is kept for
+  health checks: the same silent connections would fill it, as the server
+  cannot tell them apart before they send. Put a proxy in front if that
+  matters.
+- A CAISON order over 32 KiB is refused, also summed over a batch.
+- `--files` adds `runes_batch`, with the rules below. The server then
+  starts only on a loopback address, and refuses any request whose
+  `Origin` is not a page on this machine, so a web page you visit cannot
+  read your files through it (DNS rebinding). Never expose it beyond the
+  machine.
 
 ## Translation (`translate` and the prompt hook)
 

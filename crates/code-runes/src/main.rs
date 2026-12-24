@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use code_runes::caison_io::apply_config;
-use code_runes::mcp::{check_stream_budget, order_text, serve};
+use code_runes::mcp::{check_stream_budget, order_text, serve, spec_text, Profile};
 use code_runes::{render, run_stream, Config, Status};
 use rune_grammar::{
     chain_confidence, explain, explain_stream, from_glyphs, glyph_line, parse_stream, to_glyphs,
@@ -26,6 +26,10 @@ usage:
   code-runes hook subagent                                 SubagentStart hook: tells subagents to speak runes in runes mode
   code-runes mode [on|off|status]                          runes mode: agents and their subagents speak runes
   code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+  code-runes mcp --http ADDR [--files]                     MCP server over HTTP (/mcp); hosted tools only, no
+                                                           file reads, unless --files (loopback ADDR only).
+                                                           CODE_RUNES_HTTP_TOKEN=T requires a token: send
+                                                           Authorization: Bearer T, or use the URL /mcp/T
   code-runes packs check [FILE...]                         can these packs load together? every clash, with free glyphs
                                                            (with --agreement: that agreement, plus FILEs)
 
@@ -51,6 +55,25 @@ fn main() -> ExitCode {
         }
     }
 }
+
+/// Keep glibc to a few allocation arenas. It otherwise gives new threads one
+/// each, reserving 64 MiB of address space apiece, and a server with many
+/// connections open runs out of it under an address-space limit.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn limit_arenas() {
+    extern "C" {
+        fn mallopt(param: i32, value: i32) -> i32;
+    }
+    /// `M_ARENA_MAX` in glibc's `malloc.h`.
+    const M_ARENA_MAX: i32 = -8;
+    // SAFETY: the declaration matches glibc's, and mallopt takes no pointers.
+    unsafe {
+        mallopt(M_ARENA_MAX, code_runes::http::MAX_WORKING as i32);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn limit_arenas() {}
 
 fn input(arg: Option<String>) -> Result<String, String> {
     match arg.as_deref() {
@@ -89,6 +112,8 @@ fn real_main() -> Result<ExitCode, String> {
     let mut plain = false;
     let mut max_runes = None;
     let mut context = None;
+    let mut http: Option<String> = None;
+    let mut files = false;
     let mut pack_files: Vec<PathBuf> = Vec::new();
     let mut agreement: Option<PathBuf> = None;
     let mut rest = Vec::new();
@@ -111,6 +136,13 @@ fn real_main() -> Result<ExitCode, String> {
                 max_runes = Some(n);
             }
             "--context" => context = Some(args.next().ok_or("--context needs a value")?),
+            "--http" => {
+                http = Some(
+                    args.next()
+                        .ok_or("--http needs an address, such as 127.0.0.1:8787")?,
+                )
+            }
+            "--files" => files = true,
             "--pack" => pack_files.push(PathBuf::from(args.next().ok_or("--pack needs a file")?)),
             "--agreement" => {
                 agreement = Some(PathBuf::from(
@@ -165,29 +197,7 @@ fn real_main() -> Result<ExitCode, String> {
                     serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?
                 );
             } else {
-                for (pack, i) in g.intents() {
-                    let fields: Vec<String> = i
-                        .fields
-                        .iter()
-                        .map(|f| match f {
-                            rune_grammar::Field::One {
-                                name,
-                                required: true,
-                                ..
-                            } => name.to_string(),
-                            rune_grammar::Field::One { name, .. } => format!("[{name}]"),
-                            rune_grammar::Field::List { stem, .. } => format!("{stem}0.."),
-                        })
-                        .collect();
-                    println!(
-                        "{:<5} {:<10} {:<9?} {}  -- {}",
-                        pack.name,
-                        i.name,
-                        i.role,
-                        fields.join(" "),
-                        i.doc
-                    );
-                }
+                print!("{}", spec_text(&g));
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -410,11 +420,34 @@ fn real_main() -> Result<ExitCode, String> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        "mcp" => {
-            let cfg = config(root, cfg_file)?;
-            serve(&cfg).map_err(|e| e.to_string())?;
-            Ok(ExitCode::SUCCESS)
-        }
+        "mcp" => match http {
+            None => {
+                let cfg = config(root, cfg_file)?;
+                serve(&cfg).map_err(|e| e.to_string())?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Some(addr) => {
+                let profile = if files {
+                    Profile::local(config(root, cfg_file)?)
+                } else {
+                    Profile::hosted()
+                };
+                let token = std::env::var(code_runes::http::TOKEN_ENV)
+                    .ok()
+                    .map(|t| t.trim().to_string())
+                    .filter(|t| !t.is_empty());
+                limit_arenas();
+                code_runes::http::serve_http(
+                    profile,
+                    code_runes::http::Options {
+                        addr,
+                        token,
+                        threads: 64,
+                    },
+                )?;
+                Ok(ExitCode::SUCCESS)
+            }
+        },
         "" | "help" | "-h" | "--help" => {
             println!("{USAGE}");
             Ok(ExitCode::SUCCESS)

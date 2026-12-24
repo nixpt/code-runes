@@ -108,7 +108,10 @@ fn mcp_lists_and_calls_tools() {
             "runes_batch",
             "runes_check",
             "runes_spec",
-            "runes_from_order"
+            "runes_from_order",
+            "runes_explain",
+            "runes_glyphs",
+            "runes_guide"
         ]
     );
     // Tool descriptions never ask for emoji: they are pure ASCII.

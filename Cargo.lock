@@ -13,9 +13,9 @@ dependencies = [
 
 [[package]]
 name = "caison"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8547b3c34be6c145c55ad272a0e5f17b656a064d590777cb2e9c9d05d1ad3ce0"
+checksum = "04b3de3d870a94dd0859c4cad3ad3408ab8bf7deb7a132adc892c1f11952a654"
 dependencies = [
  "serde",
  "serde_json",

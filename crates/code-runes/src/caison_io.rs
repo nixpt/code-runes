@@ -8,7 +8,15 @@ use serde_json::Value;
 
 use crate::exec::Config;
 
+/// The most `[` and `{` a document may hold. The parser recurses once per
+/// level of nesting, so this bounds the stack it can use.
+pub const MAX_BRACKETS: usize = 1024;
+
 fn parse(text: &str) -> Result<Value, String> {
+    // Counts every bracket, quoted or not: simple, and never under the depth.
+    if text.bytes().filter(|b| matches!(b, b'[' | b'{')).count() > MAX_BRACKETS {
+        return Err(format!("more than {MAX_BRACKETS} brackets in the document"));
+    }
     let doc = caison::CaisonParser::new(text).parse()?;
     doc.project().map_err(|e| e.to_string())
 }
@@ -177,6 +185,25 @@ runes: [
         assert_eq!(wire[2], "[READ:span0=src/lib.rs#1-20:span1=Cargo.toml]");
         assert_eq!(wire[3], "[REPORT:commit=abc123:tests=41_passed:gate=green]");
         assert!(wire[4].starts_with("ERR"));
+    }
+
+    #[test]
+    fn the_deepest_document_fits_a_server_thread() {
+        let n = MAX_BRACKETS;
+        for deep in [
+            format!("a: {}{}", "[".repeat(n), "]".repeat(n)),
+            format!("a: {}1{}", "{a: ".repeat(n), "}".repeat(n)),
+            format!("a: {}1{}", "{a: ".repeat(n), " @x ~0.5}".repeat(n)),
+            format!("runes: {}1{}", "[{a: ".repeat(n / 2), "}]".repeat(n / 2)),
+        ] {
+            // An overflow aborts the whole test run.
+            std::thread::Builder::new()
+                .stack_size(crate::http::STACK)
+                .spawn(move || drop(order_to_ops(&deep)))
+                .unwrap()
+                .join()
+                .unwrap();
+        }
     }
 
     #[test]

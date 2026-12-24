@@ -8,13 +8,14 @@
 //!
 //! The grammar lives in [`rune_grammar`]; this crate adds the executor,
 //! CAISON input (orders and config, via the `caison` crate), the CLI and
-//! the MCP server.
+//! the MCP server, over stdio or HTTP.
 
 #![warn(missing_docs)]
 
 pub mod caison_io;
 pub mod exec;
 pub mod hook;
+pub mod http;
 pub mod mcp;
 pub mod mode;
 pub mod packs;

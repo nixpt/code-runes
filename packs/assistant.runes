@@ -1,0 +1,11 @@
+# Everyday asks for an assistant: to-dos, reminders, meetings, drafts.
+# Writes (REMIND, MEET, DRAFT) are never run from a rune; the assistant does
+# them with its own tools, and a person confirms anything that reaches others.
+[TASK:what=renew the parking permit:whose=assistant:due=2027-01-15:priority=high]
+[TASK:what=pick up dry cleaning:whose=me]
+[REMIND:what=call the dentist:on=2027-01-04:at=0900]
+[REMIND:what=water the plants:on=2027-01-02:repeat=weekly]
+[MEET:who0=Priya:who1=Sam:about=Q1 roadmap:on=2027-01-06:at=1400:minutes=30]
+[DRAFT:to=landlord:channel=email:about=fix the boiler:tone=plain:by=2026-12-20]
+[SCHEDULE:from=2027-01-04:until=2027-01-08]
+[DONE:what=renew the parking permit:result=paid online, permit valid to 2028-01-15:on=2027-01-10]

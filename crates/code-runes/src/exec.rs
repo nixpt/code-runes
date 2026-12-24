@@ -86,7 +86,15 @@ impl Status {
 
 /// Run every line of a rune stream.
 pub fn run_stream(cfg: &Config, text: &str) -> Vec<OpResult> {
+    // No bound to pass.
+    run_stream_within(cfg, text, usize::MAX).unwrap_or_default()
+}
+
+/// [`run_stream`], giving up with `None` once the results hold more than
+/// `max` bytes, before the runes still to come are run.
+pub(crate) fn run_stream_within(cfg: &Config, text: &str, max: usize) -> Option<Vec<OpResult>> {
     let g = crate::packs::grammar();
+    let mut held = 0usize;
     parse_stream(&g, text)
         .into_iter()
         .map(|(line, parsed)| {
@@ -108,6 +116,10 @@ pub fn run_stream(cfg: &Config, text: &str) -> Vec<OpResult> {
                     }
                 }
             }
+        })
+        .map(|r: OpResult| {
+            held = held.saturating_add(r.rune.len() + r.body.len());
+            (held <= max).then_some(r)
         })
         .collect()
 }

@@ -33,7 +33,10 @@ absolute path in the client's config.
 - opencode: an `mcp` entry with `"command": ["code-runes", "mcp"]`.
 - Any MCP client: run `code-runes mcp [--root DIR] [--config FILE]` as a
   stdio server. Tools: `runes_batch`, `runes_check`, `runes_spec`,
-  `runes_from_order`.
+  `runes_from_order`, `runes_explain`, `runes_glyphs`, `runes_guide`.
+- Remote clients: `code-runes mcp --http ADDR` serves the same tools over
+  HTTP, without `runes_batch`. See
+  `docs/DUET.md` in the repository.
 
 Step-by-step setup, including what to do when opencode reports
 `NotFound: ChildProcess.spawn`, is in
@@ -53,6 +56,7 @@ code-runes envelope [FILE|-]                             check JSON Lines envelo
 code-runes translate [--context Q] [--json] [TEXT|-]     English -> runes via $CODE_RUNES_TRANSLATOR
 code-runes hook prompt [--plain]                         UserPromptSubmit hook: runes, glyphs, gestures; English via a model
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+code-runes mcp --http ADDR [--files]                     MCP server over HTTP; no file reads unless --files (loopback only)
 ```
 
 ## The code pack
@@ -78,7 +82,7 @@ needed (`%20`, `%3A`, `%3D`, `%5B`, `%5D`, `%25`). Full reference:
 
 Only read-role runes execute. Paths stay inside the working root (`..`,
 absolute paths and symlinks that leave the root are refused). No network,
-no writes, no processes. See
+no writes, no processes. (`mcp --http` listens on the address you give.) See
 [docs/SECURITY.md](https://github.com/nixpt/code-runes/blob/main/docs/SECURITY.md).
 
 ## Library

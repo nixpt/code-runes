@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
 walkdir = "2"
-caison = "0.1"
+caison = "0.1.2"
 
 # Used by site/build.sh for the browser module only.
 [profile.wasm]
