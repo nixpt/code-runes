@@ -35,6 +35,9 @@ packs are not about code:
   [rune keyboard](https://nixpt.github.io/code-runes/keyboard.html) on your
   phone (with **Load a pack**), or ask Claude to keep a running record of your asks as runes, and
   `runes_explain` reads them back in plain English.
+- **The swarm pack** (`packs/swarm.json`): `SUBTASK`, `HANDOFF`, `BLOCKED`,
+  `NEED`, for agents sharing a plan. See
+  [packs/swarm/README.md](../packs/swarm/README.md).
 - **The other packs**: travel, cafe, books, helpdesk, ops, sales and
   warehouse, each a typed vocabulary for its field. Typed fields catch
   mistakes a sentence would hide: `on=2027-02-30` fails the check.

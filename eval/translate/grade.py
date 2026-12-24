@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Grade translations against cases.jsonl by the rule in README.md.
 
-usage: grade.py RUNS.jsonl [--code-runes PATH]
+usage: grade.py RUNS.jsonl [--code-runes PATH] [--cases FILE]
 
 RUNS.jsonl holds one {"id", "runes"} object per case. Validity comes from
-`code-runes explain --json`, so the grammar is the real one.
+`code-runes explain --json`, so the grammar is the real one. Cases of a
+domain pack need it in CODE_RUNES_PACKS.
 """
 import json, os, subprocess, sys, urllib.parse
 
@@ -53,7 +54,10 @@ def main():
     cr = "code-runes"
     if "--code-runes" in args:
         i = args.index("--code-runes"); cr = args[i + 1]; del args[i:i + 2]
-    cases = {c["id"]: c for c in map(json.loads, open(CASES))}
+    path = CASES
+    if "--cases" in args:
+        i = args.index("--cases"); path = args[i + 1]; del args[i:i + 2]
+    cases = {c["id"]: c for c in map(json.loads, open(path))}
     code_ids = {i for i, c in cases.items() if any(all(x in CODE for x in s) for s in c["intents"])}
     runs = [json.loads(l) for l in open(args[0])]
     tally = {"all": [0, 0], "human": [0, 0], "brief": [0, 0], "code": [0, 0], "valid": [0, 0]}

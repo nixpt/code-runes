@@ -15,7 +15,7 @@ FROM debian:trixie-slim
 COPY --from=build /src/target/release/code-runes /usr/local/bin/code-runes
 COPY packs /opt/code-runes/packs
 # Every domain pack in the repository; set CODE_RUNES_PACKS to serve fewer.
-ENV CODE_RUNES_PACKS=/opt/code-runes/packs/assistant.json:/opt/code-runes/packs/travel.json:/opt/code-runes/packs/cafe.json:/opt/code-runes/packs/books.json:/opt/code-runes/packs/helpdesk.json:/opt/code-runes/packs/ops.json:/opt/code-runes/packs/sales.json:/opt/code-runes/packs/warehouse.json \
+ENV CODE_RUNES_PACKS=/opt/code-runes/packs/assistant.json:/opt/code-runes/packs/swarm.json:/opt/code-runes/packs/travel.json:/opt/code-runes/packs/cafe.json:/opt/code-runes/packs/books.json:/opt/code-runes/packs/helpdesk.json:/opt/code-runes/packs/ops.json:/opt/code-runes/packs/sales.json:/opt/code-runes/packs/warehouse.json \
     PORT=8080
 USER 65534:65534
 EXPOSE 8080
