@@ -44,6 +44,20 @@ over every case. Measured results are in [RESULTS.md](RESULTS.md).
 `crates/code-runes/tests/translate_cases.rs` checks that every reference
 passes its own case, and that the rule rejects wrong answers.
 
+## Swarm pack cases
+
+`swarm.jsonl` holds 8 more (`s01`..`s08`, `"source":"brief"`) for the
+[swarm pack](../../packs/swarm/README.md), in the same shape and graded by
+the same rule in the core, code and swarm packs. No translator has been
+measured on them yet. From the repository root:
+
+```sh
+eval/translate/run_command.py /tmp/swarm.jsonl --cases eval/translate/swarm.jsonl \
+  --prompt eval/translate/prompt-swarm.md -- claude -p --model haiku
+CODE_RUNES_PACKS=packs/swarm.json eval/translate/grade.py /tmp/swarm.jsonl \
+  --cases eval/translate/swarm.jsonl
+```
+
 ## Conventions the cases follow
 
 - An action to carry out (merge, close, rebuild, send, pause) is `EXECUTE`

@@ -115,6 +115,9 @@ fn packs_check_command() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// The rule for shipped packs: every one loads together with core and code,
+/// so no name is shared or is a prefix of another. The pack merged first
+/// keeps a name.
 #[test]
 fn all_packs_load_together() {
     build(&pack_files()).unwrap_or_else(|e| panic!("packs clash: {e}"));

@@ -1,0 +1,53 @@
+{
+  "name": "swarm",
+  "typed": true,
+  "values": { "class": "token", "max_len": 96 },
+  "intents": [
+    {
+      "name": "SUBTASK",
+      "glyph": "🧩",
+      "role": "message",
+      "doc": "Plan line: one task, who takes it, what it waits for, when it is done",
+      "fields": [
+        { "field": "one", "name": "task", "required": true, "kind": { "kind": "code", "min": 1, "max": 12 } },
+        { "field": "one", "name": "role", "required": true, "kind": { "kind": "enum", "values": ["research", "implement", "test", "review", "document", "integrate"] } },
+        { "field": "list", "stem": "after", "plural": "after", "kind": { "kind": "code", "min": 1, "max": 12 } },
+        { "field": "one", "name": "done_when", "required": true }
+      ]
+    },
+    {
+      "name": "HANDOFF",
+      "glyph": "🤲",
+      "role": "message",
+      "doc": "Result of a finished task: status and references to its outputs",
+      "fields": [
+        { "field": "one", "name": "task", "required": true, "kind": { "kind": "code", "min": 1, "max": 12 } },
+        { "field": "one", "name": "status", "required": true, "kind": { "kind": "enum", "values": ["done", "failed"] } },
+        { "field": "list", "stem": "out", "plural": "outputs", "kind": "span" },
+        { "field": "one", "name": "note" }
+      ]
+    },
+    {
+      "name": "BLOCKED",
+      "glyph": "🚧",
+      "role": "message",
+      "doc": "A task cannot go on",
+      "fields": [
+        { "field": "one", "name": "task", "required": true, "kind": { "kind": "code", "min": 1, "max": 12 } },
+        { "field": "one", "name": "reason", "required": true, "kind": { "kind": "enum", "values": ["missing_input", "failed_dependency", "no_access", "tool_error", "conflict", "out_of_scope", "needs_decision", "over_budget"] } },
+        { "field": "one", "name": "detail" }
+      ]
+    },
+    {
+      "name": "NEED",
+      "glyph": "🙋",
+      "role": "message",
+      "doc": "A task is missing an input, and where it should come from",
+      "fields": [
+        { "field": "one", "name": "task", "required": true, "kind": { "kind": "code", "min": 1, "max": 12 } },
+        { "field": "one", "name": "input", "required": true },
+        { "field": "one", "name": "source", "required": true }
+      ]
+    }
+  ]
+}

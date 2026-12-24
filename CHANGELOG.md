@@ -9,6 +9,9 @@
   [docs/DUET.md](docs/DUET.md).
 - The `runes_explain`, `runes_glyphs` and `runes_guide` tools, and the
   assistant pack.
+- The swarm pack (`SUBTASK`, `HANDOFF`, `BLOCKED`, `NEED`) for agents
+  sharing a plan, with eval cases in `eval/translate/swarm.jsonl`. See
+  [packs/swarm/README.md](packs/swarm/README.md).
 
 ### Security
 

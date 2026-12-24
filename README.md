@@ -32,7 +32,7 @@ plugin/               Claude Code plugin: MCP server, hooks, the runes command +
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
-packs/                domain packs as JSON (assistant, travel, cafe, books, ...), each with example lines
+packs/                domain packs as JSON (assistant, swarm, travel, cafe, ...), each with example lines
 examples/             rune streams, envelopes, a CAISON order, a CAISON config and task JSONL
 eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement

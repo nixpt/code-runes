@@ -1,0 +1,9 @@
+# A plan fanned out to sub-agents, and what comes back. Task ids are capital
+# letters and digits; bulky content stays in files that the runes point to.
+[SUBTASK:task=T1:role=research:done_when=findings%20filed]
+[SUBTASK:task=T2:role=implement:after0=T1:done_when=tests%20pass]
+[SUBTASK:task=T3:role=review:after0=T1:after1=T2:done_when=no%20open%20findings]
+[HANDOFF:task=T1:status=done:out0=notes/findings.md]
+[HANDOFF:task=T2:status=failed:out0=src/lib.rs#10-40:out1=logs/test.txt:note=2%20tests%20fail]
+[BLOCKED:task=T3:reason=failed_dependency:detail=T2%20failed]
+[NEED:task=T3:input=passing_build:source=T2]

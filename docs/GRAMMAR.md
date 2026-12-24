@@ -200,3 +200,11 @@ their fields) and build `Grammar::new(&[&MY_PACK])`. Intent names must be
 unique across the packs in one grammar. Parser, writer, FSM, lint and
 glyph line all work on the new pack unchanged; `tests/fsm_equiv.rs`
 builds such a grammar.
+
+The packs shipped in `packs/` (see [PACKS.md](PACKS.md) for the file form)
+all load together with core and code; the test `all_packs_load_together`
+holds them to it. No intent name may repeat or be a prefix of another, and
+the pack merged first keeps a name. So the
+[swarm pack](../packs/swarm/README.md), for agents sharing a plan, has no
+`DONE`, which the assistant pack owns: finished work is `HANDOFF` with
+`status=done`.
