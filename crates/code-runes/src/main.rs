@@ -422,7 +422,7 @@ fn real_main() -> Result<ExitCode, String> {
                     code_runes::http::Options {
                         addr,
                         token,
-                        threads: 4,
+                        threads: 64,
                     },
                 )?;
                 Ok(ExitCode::SUCCESS)

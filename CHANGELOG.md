@@ -18,3 +18,13 @@
 - A batch is limited to 64 messages and a 4 MiB response; an empty batch is
   an invalid request (`-32600`).
 - The `Bearer` scheme is matched in any case.
+- A request declaring a huge `Content-Length` no longer aborts the server:
+  a length over 1 MiB is answered `413` before any of the body is read. The
+  HTTP layer is now the crate's own, without `tiny_http`, whose 0.12 release
+  allocates the whole unread length when it drops a request.
+- `caison` 0.1.2: malformed orders no longer hang or abort the parser. A
+  document with more than 1024 brackets is refused.
+- The token is checked before the body is read; requests have a 10-second
+  deadline, a 16 KiB head cap and at most 64 connections. The 4 MiB response
+  cap also covers single replies.
+- A token ending in `/` or containing `?` is refused at start.

@@ -25,10 +25,13 @@ cannot do, so you can decide where to run it.
   server refuses to start on any address but loopback unless the token is
   set and not blank. A tunnel to a loopback port needs a token too.
 - The `/mcp/TOKEN` form can land in proxy or platform logs.
-- Request bodies over 1 MiB are refused. A batch over 64 messages, or with a
-  response over 4 MiB, is refused.
-- There is no read timeout and no connection limit: a slow client can hold
-  one of the four workers. Put a proxy in front if that matters.
+- Request bodies over 1 MiB are refused, from the declared length before any
+  of it is read. The request line and headers are capped at 16 KiB. A batch
+  over 64 messages, or a response over 4 MiB, is refused.
+- The token is checked before the body is read. A client has 10 seconds to
+  send its request, and 64 connections are served at once; more get `503`.
+  There is no per-client limit, so one client can fill those 64. Put a proxy
+  in front if that matters.
 - `--files` adds `runes_batch`, with the rules below. The server then
   starts only on a loopback address, and refuses any request whose
   `Origin` is not a page on this machine, so a web page you visit cannot

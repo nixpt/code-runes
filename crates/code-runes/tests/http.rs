@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -262,5 +263,155 @@ fn beyond_loopback_only_with_a_token() {
         let status = child.wait().unwrap();
         assert_eq!(status.code(), Some(2), "{token:?}: {line}");
         assert!(line.contains("CODE_RUNES_HTTP_TOKEN"), "{line}");
+    }
+}
+
+/// Send `raw` as it is, close the sending side if `done`, and read the answer.
+fn raw(addr: &str, raw: &str, done: bool) -> (u16, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    s.write_all(raw.as_bytes()).unwrap();
+    if done {
+        s.shutdown(std::net::Shutdown::Write).unwrap();
+    }
+    let mut out = String::new();
+    s.read_to_string(&mut out).unwrap();
+    let status = out
+        .split(' ')
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or(0);
+    (status, out)
+}
+
+fn alive(addr: &str) {
+    assert_eq!(send(addr, "GET", "/", &[], "").0, 200);
+}
+
+#[test]
+fn a_declared_length_over_the_cap_is_never_read() {
+    let s = start(Some("t0k3n"), &[]).unwrap();
+    for head in ["GET /", "POST /mcp", "POST /mcp/t0k3n"] {
+        for length in ["1048577", "100000000000", "99999999999999999999999999"] {
+            for extra in ["", "Expect: 100-continue\r\n"] {
+                let req = format!("{head} HTTP/1.1\r\nContent-Length: {length}\r\n{extra}\r\n");
+                assert_eq!(raw(&s.addr, &req, true).0, 413, "{req}");
+                alive(&s.addr);
+            }
+        }
+    }
+}
+
+#[test]
+fn chunked_bodies_and_malformed_heads() {
+    let s = start(None, &[]).unwrap();
+    let chunked = "POST /mcp HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n";
+    let ping = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    let (a, b) = ping.split_at(10);
+    let req = format!(
+        "{chunked}{:x}\r\n{a}\r\n{:x};x=y\r\n{b}\r\n0\r\nT: v\r\n\r\n",
+        a.len(),
+        b.len()
+    );
+    assert_eq!(raw(&s.addr, &req, false).0, 200);
+    for size in ["100001", "ffffffffffffffffffffffff"] {
+        let req = format!("{chunked}{size}\r\n");
+        assert_eq!(raw(&s.addr, &req, true).0, 413, "{size}");
+    }
+    for bad in [
+        "nonsense\r\n\r\n",
+        "POST /mcp HTTP/1.1\r\nContent-Length: -1\r\n\r\n",
+        "POST /mcp HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab",
+        "POST /mcp HTTP/1.1\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n",
+        "POST /mcp HTTP/1.1\r\nContent-Length: 9\r\n\r\nab",
+    ] {
+        assert_eq!(raw(&s.addr, bad, true).0, 400, "{bad}");
+    }
+    let long = format!("GET / HTTP/1.1\r\nX: {}\r\n\r\n", "a".repeat(20_000));
+    assert_eq!(raw(&s.addr, &long, false).0, 431);
+    let expect = format!(
+        "POST /mcp HTTP/1.1\r\nContent-Length: {}\r\nExpect: 100-continue\r\n\r\n{ping}",
+        ping.len()
+    );
+    let (status, out) = raw(&s.addr, &expect, false);
+    assert_eq!(status, 100);
+    assert!(out.contains("HTTP/1.1 200 OK"), "{out}");
+    alive(&s.addr);
+}
+
+#[test]
+fn a_body_that_never_comes_stalls_nobody() {
+    let s = start(Some("t0k3n"), &[]).unwrap();
+    // Without the token the answer does not wait for the body.
+    let unsent = "HTTP/1.1\r\nContent-Length: 100\r\n\r\n";
+    assert_eq!(raw(&s.addr, &format!("POST /mcp {unsent}"), false).0, 401);
+    assert_eq!(
+        raw(&s.addr, &format!("POST /mcp/no {unsent}"), false).0,
+        404
+    );
+    // With it, the server waits, but serves others meanwhile.
+    let started = Instant::now();
+    let stalled: Vec<TcpStream> = (0..8)
+        .map(|_| {
+            let mut c = TcpStream::connect(&s.addr).unwrap();
+            c.write_all(format!("POST /mcp/t0k3n {unsent}").as_bytes())
+                .unwrap();
+            c
+        })
+        .collect();
+    alive(&s.addr);
+    assert!(started.elapsed() < Duration::from_secs(5));
+    // And gives up on them.
+    let mut out = String::new();
+    let mut first = &stalled[0];
+    first
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
+    first.read_to_string(&mut out).unwrap();
+    assert!(out.starts_with("HTTP/1.1 408"), "{out}");
+}
+
+#[test]
+fn hostile_orders_are_answered_at_once() {
+    let s = start(None, &[]).unwrap();
+    let deep = |n: usize| format!("a: {}{}", "[".repeat(n), "]".repeat(n));
+    let started = Instant::now();
+    for (order, want) in [
+        (":[}".to_string(), ""),
+        (r#"runes: [ { op: "PLAN" ]"#.to_string(), ""),
+        (deep(1024), "no `runes` array"),
+        (deep(2000), "brackets"),
+        (deep(200_000), "brackets"),
+    ] {
+        let (err, text) = call(
+            &s.addr,
+            "/mcp",
+            "runes_from_order",
+            json!({"caison": order}),
+        );
+        assert!(err, "{text}");
+        assert!(text.contains(want), "{text}");
+        alive(&s.addr);
+    }
+    assert!(started.elapsed() < Duration::from_secs(10));
+}
+
+#[test]
+fn a_single_reply_is_capped_too() {
+    let s = start(None, &[]).unwrap();
+    // Each line is answered with a much longer error.
+    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
+        {"name":"runes_explain","arguments":{"stream":"x\n".repeat(300_000)}}});
+    let (status, body) = send(&s.addr, "POST", "/mcp", &[], &msg.to_string());
+    assert_eq!(status, 400, "{} bytes", body.len());
+    assert!(body.contains("-32600"), "{body}");
+}
+
+#[test]
+fn a_token_no_url_could_match_is_refused() {
+    for token in ["abc/", "ab?c"] {
+        let line = start(Some(token), &[]).err().expect("started");
+        assert!(line.contains("CODE_RUNES_HTTP_TOKEN"), "{line}");
+        assert!(!line.contains(token), "{line}");
     }
 }

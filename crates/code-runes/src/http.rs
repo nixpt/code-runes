@@ -6,9 +6,16 @@
 //! event stream, so `GET /mcp` is `405`. `GET /` answers `200` for health
 //! checks.
 //!
-//! A batch holds at most [`MAX_BATCH`] messages and its response at most
-//! [`MAX_RESPONSE`] bytes; past either, or for an empty batch, the answer
-//! is JSON-RPC error `-32600`.
+//! A batch holds at most [`MAX_BATCH`] messages, and a response, batch or
+//! not, at most [`MAX_RESPONSE`] bytes; past either, or for an empty batch,
+//! the answer is JSON-RPC error `-32600`.
+//!
+//! The server speaks plain HTTP/1.1, one request per connection, and bounds
+//! what a client can make it hold: the head ([`MAX_HEAD`]), the body
+//! ([`MAX_BODY`], refused from its declared length, before any of it is
+//! read), the time to send both ([`READ_TIMEOUT`]) and the connections
+//! served at once ([`Options::threads`]). The token is checked before the
+//! body is read.
 //!
 //! A server that listens beyond loopback must have a token and refuses to
 //! start without one. With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
@@ -20,9 +27,11 @@
 //! a loopback address, and then any request from a browser page on another
 //! origin is refused too, so a web page cannot reach your files through it.
 
-use std::io::Read;
-use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
+use std::io::{self, ErrorKind, Read, Write};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -37,8 +46,20 @@ pub const MAX_BODY: usize = 1 << 20;
 /// The most messages one batch may hold.
 pub const MAX_BATCH: usize = 64;
 
-/// The largest batch response sent, in bytes.
+/// The largest response sent, in bytes.
 pub const MAX_RESPONSE: usize = 4 << 20;
+
+/// The largest request line and headers read, together, in bytes.
+pub const MAX_HEAD: usize = 16 << 10;
+
+/// How long a client has to send its whole request.
+pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// How long one write of the response may block.
+const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// The stack of a connection's thread. Parsing nested input recurses.
+const STACK: usize = 16 << 20;
 
 /// One HTTP request, as the router sees it.
 #[derive(Debug, Clone, Default)]
@@ -202,8 +223,10 @@ fn local_origin(origin: &str) -> bool {
             .unwrap_or(false)
 }
 
-/// Answer one request. `token` is the token the server requires, if any.
-pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response {
+/// Everything that can be answered from the head of a request alone, so
+/// that a refused client's body is never read. `None` means the request is a
+/// POST this caller may make.
+fn gate(profile: &Profile, token: Option<&str>, req: &Request) -> Option<Response> {
     let path = req.path.split('?').next().unwrap_or("");
     let path = if path.len() > 1 {
         path.trim_end_matches('/')
@@ -211,10 +234,10 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
         path
     };
     if path == "/" || path.is_empty() {
-        return match req.method.as_str() {
+        return Some(match req.method.as_str() {
             "GET" | "HEAD" => Response::text(200, "code-runes MCP server: POST JSON-RPC to /mcp"),
             _ => Response::text(404, "not found"),
-        };
+        });
     }
     let authorized = match (path, token) {
         ("/mcp", None) => true,
@@ -225,28 +248,36 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
             .is_some_and(|given| same(given, t)),
         (p, Some(t)) => match p.strip_prefix("/mcp/") {
             Some(given) => same(given, t) || same(&percent_decode(given), t),
-            None => return Response::text(404, "not found"),
+            None => return Some(Response::text(404, "not found")),
         },
-        _ => return Response::text(404, "not found"),
+        _ => return Some(Response::text(404, "not found")),
     };
     if !authorized {
-        return if path == "/mcp" {
+        return Some(if path == "/mcp" {
             Response::text(401, "unauthorized: send Authorization: Bearer TOKEN")
         } else {
             Response::text(404, "not found")
-        };
+        });
     }
     if profile.reads_files() {
         if let Some(o) = req.origin.as_deref() {
             if !local_origin(o) {
-                return Response::text(403, "forbidden: a page on another origin");
+                return Some(Response::text(403, "forbidden: a page on another origin"));
             }
         }
     }
     if req.method != "POST" {
         let mut r = Response::text(405, "method not allowed: POST JSON-RPC here");
         r.allow = Some("POST");
-        return r;
+        return Some(r);
+    }
+    None
+}
+
+/// Answer one request. `token` is the token the server requires, if any.
+pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response {
+    if let Some(refused) = gate(profile, token, req) {
+        return refused;
     }
     let msg: Value = match serde_json::from_slice(&req.body) {
         Ok(v) => v,
@@ -261,7 +292,14 @@ pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response 
     match msg {
         Value::Array(batch) => answer_batch(profile, &batch),
         one => match handle_with(profile, &one) {
-            Some(r) => Response::json(200, &r),
+            Some(r) => {
+                let r = Response::json(200, &r);
+                if r.body.len() > MAX_RESPONSE {
+                    invalid_request(&format!("response over {MAX_RESPONSE} bytes"))
+                } else {
+                    r
+                }
+            }
             None => Response::empty(202),
         },
     }
@@ -275,7 +313,8 @@ pub struct Options {
     /// The token to require; see the module docs. A blank one counts as
     /// none.
     pub token: Option<String>,
-    /// Worker threads.
+    /// Connections served at once, each on its own thread. Past this, a new
+    /// connection is answered `503`.
     pub threads: usize,
 }
 
@@ -306,12 +345,17 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
             opts.addr
         ));
     }
-    let server = tiny_http::Server::http(&opts.addr).map_err(|e| format!("{}: {e}", opts.addr))?;
-    let at = match server.server_addr() {
-        tiny_http::ListenAddr::IP(a) => a.to_string(),
-        #[allow(unreachable_patterns)]
-        other => format!("{other:?}"),
-    };
+    if let Some(t) = token.as_deref() {
+        if t.ends_with('/') || t.contains('?') {
+            return Err(format!(
+                "{TOKEN_ENV} ends with '/' or contains '?', so /mcp/TOKEN could never match it: use another token"
+            ));
+        }
+    }
+    let listener = TcpListener::bind(&opts.addr).map_err(|e| format!("{}: {e}", opts.addr))?;
+    let at = listener
+        .local_addr()
+        .map_err(|e| format!("{}: {e}", opts.addr))?;
     eprintln!(
         "code-runes: MCP over HTTP at http://{at}/mcp ({} tools{})",
         if profile.reads_files() {
@@ -325,70 +369,348 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
             ""
         }
     );
-    let server = Arc::new(server);
     let profile = Arc::new(profile);
     let token = Arc::new(token);
-    let workers: Vec<_> = (0..opts.threads.max(1))
-        .map(|_| {
-            let (server, profile, token) = (server.clone(), profile.clone(), token.clone());
-            std::thread::spawn(move || loop {
-                match server.recv() {
-                    Ok(rq) => answer(&profile, token.as_deref(), rq),
-                    Err(e) => eprintln!("code-runes: {e}"),
-                }
-            })
-        })
-        .collect();
-    for w in workers {
-        let _ = w.join();
-    }
-    Ok(())
-}
-
-fn header(rq: &tiny_http::Request, name: &'static str) -> Option<String> {
-    rq.headers()
-        .iter()
-        .find(|h| h.field.equiv(name))
-        .map(|h| h.value.as_str().to_string())
-}
-
-fn answer(profile: &Profile, token: Option<&str>, mut rq: tiny_http::Request) {
-    let mut body = Vec::new();
-    let too_big = match rq
-        .as_reader()
-        .take(MAX_BODY as u64 + 1)
-        .read_to_end(&mut body)
-    {
-        Ok(n) => n > MAX_BODY,
-        Err(_) => {
-            let _ = rq.respond(tiny_http::Response::empty(400));
-            return;
-        }
-    };
-    let resp = if too_big {
-        Response::text(413, "request body too large")
-    } else {
-        let req = Request {
-            method: rq.method().as_str().to_ascii_uppercase(),
-            path: rq.url().to_string(),
-            authorization: header(&rq, "Authorization"),
-            origin: header(&rq, "Origin"),
-            body,
+    let open = Arc::new(AtomicUsize::new(0));
+    loop {
+        let mut stream = match listener.accept() {
+            Ok((stream, _)) => stream,
+            Err(e) => {
+                eprintln!("code-runes: {e}");
+                // Out of file descriptors, say: do not spin.
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            }
         };
-        route(profile, token, &req)
-    };
-    let mut out = tiny_http::Response::from_string(resp.body).with_status_code(resp.status);
-    if let Some(ct) = resp.content_type {
-        if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", ct) {
-            out = out.with_header(h);
+        let slot = Slot(open.clone());
+        if open.fetch_add(1, Ordering::SeqCst) >= opts.threads.max(1) {
+            // Never wait on a client here: it would hold up every other.
+            if stream.set_nonblocking(true).is_ok() {
+                let _ = send(&mut stream, "GET", &Response::text(503, "server busy"));
+            }
+            continue;
         }
+        let (profile, token) = (profile.clone(), token.clone());
+        let spawned = std::thread::Builder::new()
+            .stack_size(STACK)
+            .spawn(move || {
+                let _slot = slot;
+                serve_connection(&profile, token.as_deref(), stream);
+            });
+        if let Err(e) = spawned {
+            eprintln!("code-runes: {e}");
+        }
+    }
+}
+
+/// One connection's place in the count, given back on drop.
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// The reading side of a connection, under one deadline.
+struct Incoming<'a> {
+    stream: &'a TcpStream,
+    buf: Vec<u8>,
+    deadline: Instant,
+}
+
+impl Incoming<'_> {
+    /// Read more into the buffer. The end of the stream is an error: every
+    /// caller still expects bytes.
+    fn fill(&mut self) -> io::Result<()> {
+        let left = self.deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        let mut chunk = [0; 8192];
+        match self.stream.read(&mut chunk)? {
+            0 => Err(ErrorKind::UnexpectedEof.into()),
+            n => {
+                self.buf.extend_from_slice(&chunk[..n]);
+                Ok(())
+            }
+        }
+    }
+
+    /// The bytes before the next `end`, which is consumed too. `None` if
+    /// they are more than `max`.
+    fn until(&mut self, end: &[u8], max: usize) -> io::Result<Option<Vec<u8>>> {
+        loop {
+            if let Some(i) = self.buf.windows(end.len()).position(|w| w == end) {
+                if i > max {
+                    return Ok(None);
+                }
+                let mut found: Vec<u8> = self.buf.drain(..i + end.len()).collect();
+                found.truncate(i);
+                return Ok(Some(found));
+            }
+            if self.buf.len() >= max + end.len() {
+                return Ok(None);
+            }
+            self.fill()?;
+        }
+    }
+
+    /// Append exactly `n` bytes to `out`, which grows only as they arrive.
+    fn exactly(&mut self, mut n: usize, out: &mut Vec<u8>) -> io::Result<()> {
+        while n > 0 {
+            if self.buf.is_empty() {
+                self.fill()?;
+            }
+            let take = n.min(self.buf.len());
+            out.extend(self.buf.drain(..take));
+            n -= take;
+        }
+        Ok(())
+    }
+}
+
+/// How the body of a request is framed.
+enum Framing {
+    Length(usize),
+    Chunked,
+}
+
+/// The head of a request.
+struct Head {
+    req: Request,
+    framing: Framing,
+    expects_continue: bool,
+}
+
+fn bad_request() -> Response {
+    Response::text(400, "bad request")
+}
+
+fn too_large() -> Response {
+    Response::text(413, "request body too large")
+}
+
+/// The answer to a client that stopped sending, or was too slow.
+fn read_failed(e: io::Error) -> Response {
+    match e.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => Response::text(408, "request timeout"),
+        _ => bad_request(),
+    }
+}
+
+fn parse_head(head: &[u8]) -> Result<Head, Response> {
+    let head = std::str::from_utf8(head).map_err(|_| bad_request())?;
+    let mut lines = head.split("\r\n");
+    let mut first = lines.next().unwrap_or("").split(' ');
+    let (method, path) = match (first.next(), first.next(), first.next(), first.next()) {
+        (Some(m), Some(p), Some("HTTP/1.1" | "HTTP/1.0"), None) if !m.is_empty() => (m, p),
+        _ => return Err(bad_request()),
+    };
+    let mut req = Request {
+        method: method.to_ascii_uppercase(),
+        path: path.to_string(),
+        ..Default::default()
+    };
+    let (mut length, mut chunked, mut expects_continue) = (None, false, false);
+    for line in lines {
+        let (name, value) = line.split_once(':').ok_or_else(bad_request)?;
+        if name.is_empty() || name.contains(|c: char| c.is_ascii_whitespace()) {
+            return Err(bad_request());
+        }
+        let value = value.trim();
+        if name.eq_ignore_ascii_case("content-length") {
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(bad_request());
+            }
+            // Too long for a number is too long to read.
+            let n = value.parse::<usize>().map_err(|_| too_large())?;
+            if length.replace(n).is_some_and(|before| before != n) {
+                return Err(bad_request());
+            }
+        } else if name.eq_ignore_ascii_case("transfer-encoding") {
+            if chunked || !value.eq_ignore_ascii_case("chunked") {
+                return Err(Response::text(501, "unsupported transfer encoding"));
+            }
+            chunked = true;
+        } else if name.eq_ignore_ascii_case("expect") {
+            if !value.eq_ignore_ascii_case("100-continue") {
+                return Err(Response::text(417, "expectation failed"));
+            }
+            expects_continue = true;
+        } else if name.eq_ignore_ascii_case("authorization") {
+            req.authorization.get_or_insert_with(|| value.to_string());
+        } else if name.eq_ignore_ascii_case("origin") {
+            req.origin.get_or_insert_with(|| value.to_string());
+        }
+    }
+    let framing = match (chunked, length) {
+        (true, Some(_)) => return Err(bad_request()),
+        (true, None) => Framing::Chunked,
+        (false, n) => Framing::Length(n.unwrap_or(0)),
+    };
+    Ok(Head {
+        req,
+        framing,
+        expects_continue,
+    })
+}
+
+/// The body, never more than [`MAX_BODY`] bytes of it.
+fn read_body(from: &mut Incoming, framing: &Framing) -> Result<Vec<u8>, Response> {
+    let mut body = Vec::new();
+    match *framing {
+        Framing::Length(n) => from.exactly(n, &mut body).map_err(read_failed)?,
+        Framing::Chunked => loop {
+            let line = from
+                .until(b"\r\n", 1024)
+                .map_err(read_failed)?
+                .ok_or_else(bad_request)?;
+            let size = std::str::from_utf8(&line)
+                .ok()
+                .and_then(|l| l.split(';').next())
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(bad_request)?;
+            let size = usize::from_str_radix(size, 16).map_err(|_| too_large())?;
+            if size == 0 {
+                // Trailers, up to the empty line.
+                let mut left = MAX_HEAD;
+                loop {
+                    let line = from
+                        .until(b"\r\n", left)
+                        .map_err(read_failed)?
+                        .ok_or_else(bad_request)?;
+                    if line.is_empty() {
+                        return Ok(body);
+                    }
+                    left = left.saturating_sub(line.len() + 2);
+                }
+            }
+            if size > MAX_BODY - body.len() {
+                return Err(too_large());
+            }
+            from.exactly(size, &mut body).map_err(read_failed)?;
+            if from.until(b"\r\n", 0).map_err(read_failed)?.is_none() {
+                return Err(bad_request());
+            }
+        },
+    }
+    Ok(body)
+}
+
+/// Read one request and answer it. The flag says whether some of the request
+/// may still be unread. `None` if the client left before sending a head.
+fn answer(
+    profile: &Profile,
+    token: Option<&str>,
+    stream: &TcpStream,
+) -> Option<(String, Response, bool)> {
+    let mut from = Incoming {
+        stream,
+        buf: Vec::new(),
+        deadline: Instant::now() + READ_TIMEOUT,
+    };
+    let refuse = |r| Some((String::new(), r, true));
+    let head = match from.until(b"\r\n\r\n", MAX_HEAD) {
+        Ok(Some(head)) => head,
+        Ok(None) => return refuse(Response::text(431, "request head too large")),
+        Err(_) if from.buf.is_empty() => return None,
+        Err(e) => return refuse(read_failed(e)),
+    };
+    let Head {
+        mut req,
+        framing,
+        expects_continue,
+    } = match parse_head(&head) {
+        Ok(h) => h,
+        Err(r) => return refuse(r),
+    };
+    let method = req.method.clone();
+    let has_body = !matches!(framing, Framing::Length(0));
+    // A length over the cap is refused on its word, whoever sent it.
+    if matches!(framing, Framing::Length(n) if n > MAX_BODY) {
+        return Some((method, too_large(), true));
+    }
+    if let Some(r) = gate(profile, token, &req) {
+        return Some((method, r, has_body));
+    }
+    if expects_continue && has_body {
+        let mut to = stream;
+        if to.write_all(b"HTTP/1.1 100 Continue\r\n\r\n").is_err() {
+            return None;
+        }
+    }
+    req.body = match read_body(&mut from, &framing) {
+        Ok(body) => body,
+        Err(r) => return Some((method, r, true)),
+    };
+    Some((method, route(profile, token, &req), false))
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        202 => "Accepted",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        408 => "Request Timeout",
+        413 => "Content Too Large",
+        417 => "Expectation Failed",
+        431 => "Request Header Fields Too Large",
+        501 => "Not Implemented",
+        503 => "Service Unavailable",
+        _ => "",
+    }
+}
+
+fn send(stream: &mut TcpStream, method: &str, resp: &Response) -> io::Result<()> {
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nConnection: close\r\nContent-Length: {}\r\n",
+        resp.status,
+        reason(resp.status),
+        resp.body.len()
+    );
+    if let Some(ct) = resp.content_type {
+        head.push_str(&format!("Content-Type: {ct}\r\n"));
     }
     if let Some(allow) = resp.allow {
-        if let Ok(h) = tiny_http::Header::from_bytes("Allow", allow) {
-            out = out.with_header(h);
-        }
+        head.push_str(&format!("Allow: {allow}\r\n"));
     }
-    let _ = rq.respond(out);
+    head.push_str("\r\n");
+    if method != "HEAD" {
+        head.push_str(&resp.body);
+    }
+    stream.write_all(head.as_bytes())
+}
+
+fn serve_connection(profile: &Profile, token: Option<&str>, mut stream: TcpStream) {
+    if stream.set_write_timeout(Some(WRITE_TIMEOUT)).is_err() {
+        return;
+    }
+    let Some((method, resp, unread)) = answer(profile, token, &stream) else {
+        return;
+    };
+    if send(&mut stream, &method, &resp).is_err() || !unread {
+        return;
+    }
+    // Closing on unread bytes resets the connection, which can lose the
+    // response: discard what is in flight, a little and briefly.
+    let _ = stream.shutdown(Shutdown::Write);
+    let mut from = Incoming {
+        stream: &stream,
+        buf: Vec::new(),
+        deadline: Instant::now() + Duration::from_secs(1),
+    };
+    let mut left = 2 * MAX_BODY;
+    while left > 0 && from.fill().is_ok() {
+        left = left.saturating_sub(from.buf.len());
+        from.buf.clear();
+    }
 }
 
 #[cfg(test)]

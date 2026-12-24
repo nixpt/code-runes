@@ -81,7 +81,9 @@ URL. Any of these work:
   without it the server exits with status 2.
 
 - **Your laptop, through a tunnel** (for trying it): run the server on
-  `127.0.0.1:8787` as above, then expose it, for example with
+  `127.0.0.1:8787` as above, **with `CODE_RUNES_HTTP_TOKEN` set** to a long
+  random string (a loopback server starts without one, and the tunnel would
+  then let anyone in), then expose it, for example with
   `cloudflared tunnel --url http://127.0.0.1:8787`. It works only while
   the laptop is awake.
 
@@ -123,7 +125,8 @@ token in the URL, so it can land in the logs of a proxy or hosting platform.
 Use the header where the client can send one, and change the token if such
 logs are exposed.
 
-A batch holds at most 64 messages and its response at most 4 MiB.
+A batch holds at most 64 messages and a response at most 4 MiB. A token may
+not end with `/` or contain `?`: the server refuses to start with one.
 
 ## Add it to Claude Duet
 

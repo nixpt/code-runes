@@ -8,7 +8,15 @@ use serde_json::Value;
 
 use crate::exec::Config;
 
+/// The most `[` and `{` a document may hold. The parser recurses once per
+/// level of nesting, so this bounds the stack it can use.
+pub const MAX_BRACKETS: usize = 1024;
+
 fn parse(text: &str) -> Result<Value, String> {
+    // Counts every bracket, quoted or not: simple, and never under the depth.
+    if text.bytes().filter(|b| matches!(b, b'[' | b'{')).count() > MAX_BRACKETS {
+        return Err(format!("more than {MAX_BRACKETS} brackets in the document"));
+    }
     let doc = caison::CaisonParser::new(text).parse()?;
     doc.project().map_err(|e| e.to_string())
 }
