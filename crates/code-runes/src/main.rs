@@ -56,6 +56,25 @@ fn main() -> ExitCode {
     }
 }
 
+/// Keep glibc to a few allocation arenas. It otherwise gives new threads one
+/// each, reserving 64 MiB of address space apiece, and a server with many
+/// connections open runs out of it under an address-space limit.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn limit_arenas() {
+    extern "C" {
+        fn mallopt(param: i32, value: i32) -> i32;
+    }
+    /// `M_ARENA_MAX` in glibc's `malloc.h`.
+    const M_ARENA_MAX: i32 = -8;
+    // SAFETY: the declaration matches glibc's, and mallopt takes no pointers.
+    unsafe {
+        mallopt(M_ARENA_MAX, code_runes::http::MAX_WORKING as i32);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+fn limit_arenas() {}
+
 fn input(arg: Option<String>) -> Result<String, String> {
     match arg.as_deref() {
         None | Some("-") => {
@@ -417,6 +436,7 @@ fn real_main() -> Result<ExitCode, String> {
                     .ok()
                     .map(|t| t.trim().to_string())
                     .filter(|t| !t.is_empty());
+                limit_arenas();
                 code_runes::http::serve_http(
                     profile,
                     code_runes::http::Options {

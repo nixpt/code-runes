@@ -30,6 +30,8 @@ cannot do, so you can decide where to run it.
   over 64 messages, or a response over 4 MiB, is refused.
 - The token is checked before the body is read. A client has 10 seconds to
   send its request, and 64 connections are served at once; more get `503`.
+  Only 4 are worked on at a time; one still waiting at its deadline gets
+  `503`.
   There is no per-client limit, so one client can fill those 64. Put a proxy
   in front if that matters.
 - `--files` adds `runes_batch`, with the rules below. The server then

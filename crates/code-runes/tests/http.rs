@@ -22,8 +22,21 @@ impl Drop for Server {
 }
 
 fn start(token: Option<&str>, extra: &[&str]) -> Result<Server, String> {
+    start_under(&[], token, extra)
+}
+
+/// [`start`], with the server run by the command `under`, such as `prlimit`.
+fn start_under(under: &[&str], token: Option<&str>, extra: &[&str]) -> Result<Server, String> {
     let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/assistant.json");
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_code-runes"));
+    let binary = env!("CARGO_BIN_EXE_code-runes");
+    let mut cmd = match under.split_first() {
+        Some((program, args)) => {
+            let mut cmd = Command::new(program);
+            cmd.args(args).arg(binary);
+            cmd
+        }
+        None => Command::new(binary),
+    };
     cmd.args(["mcp", "--http", "127.0.0.1:0"])
         .args(extra)
         .env("CODE_RUNES_PACKS", packs)
@@ -414,4 +427,33 @@ fn a_token_no_url_could_match_is_refused() {
         assert!(line.contains("CODE_RUNES_HTTP_TOKEN"), "{line}");
         assert!(!line.contains(token), "{line}");
     }
+}
+
+/// 64 large calls at once, in 2 GiB of address space: only a few are worked
+/// on at a time, so memory holds. Needs util-linux's `prlimit`.
+#[cfg(target_os = "linux")]
+#[test]
+fn many_large_calls_at_once_fit_in_2_gib() {
+    let s = start_under(&["prlimit", "--as=2147483648"], Some("t0k3n"), &[]).unwrap();
+    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
+        {"name":"runes_explain","arguments":{"stream":"x\n".repeat(330_000)}}})
+    .to_string();
+    let statuses: Vec<u16> = std::thread::scope(|scope| {
+        let calls: Vec<_> = (0..64)
+            .map(|_| scope.spawn(|| send(&s.addr, "POST", "/mcp/t0k3n", &[], &msg).0))
+            .collect();
+        calls.into_iter().map(|c| c.join().unwrap()).collect()
+    });
+    // Over the response cap, or still waiting at the deadline.
+    assert!(
+        statuses.iter().all(|s| [400, 503].contains(s)),
+        "{statuses:?}"
+    );
+    assert!(statuses.contains(&400), "{statuses:?}");
+    let list = rpc(
+        &s.addr,
+        "/mcp/t0k3n",
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+    );
+    assert!(list["result"]["tools"].is_array(), "{list}");
 }

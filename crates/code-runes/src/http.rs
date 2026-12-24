@@ -15,7 +15,9 @@
 //! ([`MAX_BODY`], refused from its declared length, before any of it is
 //! read), the time to send both ([`READ_TIMEOUT`]) and the connections
 //! served at once ([`Options::threads`]). The token is checked before the
-//! body is read.
+//! body is read. Of those connections only [`MAX_WORKING`] are answered at
+//! a time, which bounds the memory the work takes; one still waiting when
+//! its deadline passes gets `503`.
 //!
 //! A server that listens beyond loopback must have a token and refuses to
 //! start without one. With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
@@ -30,7 +32,7 @@
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -52,14 +54,23 @@ pub const MAX_RESPONSE: usize = 4 << 20;
 /// The largest request line and headers read, together, in bytes.
 pub const MAX_HEAD: usize = 16 << 10;
 
+/// The most requests worked on at once, however many connections are open.
+pub const MAX_WORKING: usize = 4;
+
 /// How long a client has to send its whole request.
 pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long one write of the response may block.
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The stack of a connection's thread. Parsing nested input recurses.
-const STACK: usize = 16 << 20;
+/// The stack of a connection's thread. Parsing nested input recurses, and at
+/// [`MAX_BRACKETS`](crate::caison_io::MAX_BRACKETS) levels needs 1.4 MiB
+/// built with optimizations and 7 MiB without (measured on x86-64 Linux).
+pub(crate) const STACK: usize = if cfg!(debug_assertions) {
+    10 << 20
+} else {
+    2 << 20
+};
 
 /// One HTTP request, as the router sees it.
 #[derive(Debug, Clone, Default)]
@@ -372,6 +383,7 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
     let profile = Arc::new(profile);
     let token = Arc::new(token);
     let open = Arc::new(AtomicUsize::new(0));
+    let work = Arc::new(Permits::new(MAX_WORKING));
     loop {
         let mut stream = match listener.accept() {
             Ok((stream, _)) => stream,
@@ -390,12 +402,12 @@ pub fn serve_http(profile: Profile, opts: Options) -> Result<(), String> {
             }
             continue;
         }
-        let (profile, token) = (profile.clone(), token.clone());
+        let (profile, token, work) = (profile.clone(), token.clone(), work.clone());
         let spawned = std::thread::Builder::new()
             .stack_size(STACK)
             .spawn(move || {
                 let _slot = slot;
-                serve_connection(&profile, token.as_deref(), stream);
+                serve_connection(&profile, token.as_deref(), &work, stream);
             });
         if let Err(e) = spawned {
             eprintln!("code-runes: {e}");
@@ -409,6 +421,49 @@ struct Slot(Arc<AtomicUsize>);
 impl Drop for Slot {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A counting semaphore.
+struct Permits {
+    free: Mutex<usize>,
+    returned: Condvar,
+}
+
+impl Permits {
+    fn new(n: usize) -> Self {
+        Permits {
+            free: Mutex::new(n),
+            returned: Condvar::new(),
+        }
+    }
+
+    /// A permit, or `None` if there is none by `deadline`.
+    fn take(&self, deadline: Instant) -> Option<Permit<'_>> {
+        let mut free = self.free.lock().unwrap_or_else(PoisonError::into_inner);
+        while *free == 0 {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            free = self
+                .returned
+                .wait_timeout(free, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+        *free -= 1;
+        Some(Permit(self))
+    }
+}
+
+/// Given back on drop.
+struct Permit<'a>(&'a Permits);
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        *self.0.free.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+        self.0.returned.notify_one();
     }
 }
 
@@ -605,6 +660,7 @@ fn read_body(from: &mut Incoming, framing: &Framing) -> Result<Vec<u8>, Response
 fn answer(
     profile: &Profile,
     token: Option<&str>,
+    work: &Permits,
     stream: &TcpStream,
 ) -> Option<(String, Response, bool)> {
     let mut from = Incoming {
@@ -646,7 +702,11 @@ fn answer(
         Ok(body) => body,
         Err(r) => return Some((method, r, true)),
     };
-    Some((method, route(profile, token, &req), false))
+    let resp = match work.take(from.deadline) {
+        Some(_permit) => route(profile, token, &req),
+        None => Response::text(503, "server busy"),
+    };
+    Some((method, resp, false))
 }
 
 fn reason(status: u16) -> &'static str {
@@ -688,11 +748,11 @@ fn send(stream: &mut TcpStream, method: &str, resp: &Response) -> io::Result<()>
     stream.write_all(head.as_bytes())
 }
 
-fn serve_connection(profile: &Profile, token: Option<&str>, mut stream: TcpStream) {
+fn serve_connection(profile: &Profile, token: Option<&str>, work: &Permits, mut stream: TcpStream) {
     if stream.set_write_timeout(Some(WRITE_TIMEOUT)).is_err() {
         return;
     }
-    let Some((method, resp, unread)) = answer(profile, token, &stream) else {
+    let Some((method, resp, unread)) = answer(profile, token, work, &stream) else {
         return;
     };
     if send(&mut stream, &method, &resp).is_err() || !unread {
@@ -716,6 +776,17 @@ fn serve_connection(profile: &Profile, token: Option<&str>, mut stream: TcpStrea
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permits_run_out_and_come_back() {
+        let p = Permits::new(2);
+        let soon = || Instant::now() + Duration::from_millis(20);
+        let (a, b) = (p.take(soon()), p.take(soon()));
+        assert!(a.is_some() && b.is_some());
+        assert!(p.take(soon()).is_none());
+        drop(a);
+        assert!(p.take(soon()).is_some());
+    }
 
     fn post(path: &str, body: &str) -> Request {
         Request {

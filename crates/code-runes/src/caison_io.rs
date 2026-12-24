@@ -188,6 +188,25 @@ runes: [
     }
 
     #[test]
+    fn the_deepest_document_fits_a_server_thread() {
+        let n = MAX_BRACKETS;
+        for deep in [
+            format!("a: {}{}", "[".repeat(n), "]".repeat(n)),
+            format!("a: {}1{}", "{a: ".repeat(n), "}".repeat(n)),
+            format!("a: {}1{}", "{a: ".repeat(n), " @x ~0.5}".repeat(n)),
+            format!("runes: {}1{}", "[{a: ".repeat(n / 2), "}]".repeat(n / 2)),
+        ] {
+            // An overflow aborts the whole test run.
+            std::thread::Builder::new()
+                .stack_size(crate::http::STACK)
+                .spawn(move || drop(order_to_ops(&deep)))
+                .unwrap()
+                .join()
+                .unwrap();
+        }
+    }
+
+    #[test]
     fn reads_config() {
         let mut cfg = Config::new(".");
         apply_config(&mut cfg, "max_hits: 7\nskip_dirs: [\"vendor\"]\n").unwrap();

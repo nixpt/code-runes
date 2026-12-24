@@ -28,3 +28,8 @@
   deadline, a 16 KiB head cap and at most 64 connections. The 4 MiB response
   cap also covers single replies.
 - A token ending in `/` or containing `?` is refused at start.
+- At most 4 requests are worked on at once, of the 64 connections open, so
+  many large calls no longer run the server out of memory. A request still
+  waiting at its deadline is answered `503`. `mcp --http` also keeps glibc
+  to 4 allocation arenas, so idle connections do not use up an address-space
+  limit. A single oversized reply is still built in full before it is refused.
