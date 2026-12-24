@@ -105,18 +105,18 @@ Every `packs/NAME.json` has a `packs/NAME.runes` beside it: example lines,
 - every intent of the pack has at least one example.
 
 Packs written apart collide: in the first seven, three packs reached for 📈
-and two for 💰. To see every clash at once, not only the first one the loader
-stops at:
+and two for 💰. The shipped packs were fixed, so they now load together:
 
 ```text
 $ code-runes packs check packs/*.json
-glyph 📈 is used by both SALESREPORT and TREND; free for TREND: 🪙 💳 🏷
-1 clash(es): these packs can't load together
+ok: 9 packs, 68 intents load together (core and code included)
 ```
 
-It lists repeated names, names that prefix another, and repeated glyphs
-(`U+FE0F` ignored), against core and code too, and offers free glyphs. Pick
-one that reads right; the offer only says it's free. It exits 1 on any clash.
+When packs do clash, `packs check` shows every clash at once, not only the
+first one the loader stops at. It lists repeated names, names that prefix
+another, and repeated glyphs (`U+FE0F` ignored), against core and code too, and
+offers free glyphs. Pick one that reads right; the offer only says it's free.
+It exits 1 on any clash. [AGREEMENTS.md](AGREEMENTS.md) shows a clash output.
 
 Glyphs only have to be unique among packs loaded together. To give one glyph
 different meanings in different settings, write an agreement:
@@ -134,11 +134,13 @@ A pack can come with a tool that answers its requests. The tool is
   writes results in canonical order:
 
   ```python
+  import sys
   from runes import Pack, money
   pack = Pack.load("travel")
   for intent, f in pack.requests(sys.stdin):
       print(pack.rune("FARE", flight="AA1234", from_="SAN", to="JFK",
-                      depart="2027-01-15", price=money("USD", 129.5)))
+                      depart="2027-01-15", price=money("USD", 129.5),
+                      source="sample"))
   ```
 
 - **Check:** `packs/check-tool.sh NAME` runs the requests through the
