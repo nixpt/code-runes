@@ -125,7 +125,8 @@ token in the URL, so it can land in the logs of a proxy or hosting platform.
 Use the header where the client can send one, and change the token if such
 logs are exposed.
 
-A batch holds at most 64 messages and a response at most 4 MiB. A token may
+A batch holds at most 64 messages and a response at most 4 MiB. A tool takes
+at most 1000 runes per call and 64 KiB per argument. A token may
 not end with `/` or contain `?`: the server refuses to start with one.
 
 ## Add it to Claude Duet

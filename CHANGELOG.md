@@ -31,10 +31,14 @@
 - At most 4 requests are worked on at once, of the 64 connections open, and
   each keeps its place until its response is sent, within 10 seconds. A
   request still waiting at its deadline is answered `503`. `mcp --http` also
-  keeps glibc to 4 allocation arenas. Measured (release, x86-64 Linux): 64
-  slow readers of 3.6 MB responses peak at 58 MiB; 64 calls of 1 MB with
-  oversized responses peak at 692 MiB, enough to be killed under a 512 MiB
-  limit, because such a response is built in full before it is refused.
+  keeps glibc to 4 allocation arenas.
+- The MCP tools take at most 1000 runes per stream and 64 KiB per argument,
+  over stdio too, and `runes_batch` stops once its output passes 4 MiB. Over
+  HTTP a body with more than 10,000 arrays, objects and commas is refused
+  before it is parsed. Measured (release, x86-64 Linux, hosted tools): 64
+  connections sending the worst calls found, up to 1 MiB each, peak at
+  83 MiB, and 64 slow readers of 2.7 MB responses at 86 MiB, both within a
+  512 MiB limit.
 - A CAISON order over 32 KiB is refused, also summed over a batch: parsing
   time grows with the square of a run of spaces (0.33 s at 32 KiB, 11.9 s at
   200 KB).

@@ -31,10 +31,13 @@ cannot do, so you can decide where to run it.
 - The token is checked before the body is read. A client has 10 seconds to
   send its request, and 64 connections are served at once; more get `503`.
   Only 4 are worked on at a time, each until its response is sent (10 seconds
-  at most); one still waiting at its deadline gets `503`. A large call can
-  take about 170 MiB while it is worked on, so give the server at least
-  1 GiB: under a 512 MiB limit, concurrent large calls get it killed.
-  There is no per-client limit, so one client can fill those 64, even without
+  at most); one still waiting at its deadline gets `503`.
+- A stream of more than 1000 runes or an argument over 64 KiB is refused,
+  and so is a body with more than 10,000 arrays, objects and commas. With
+  these, the worst load measured (release, x86-64 Linux, hosted tools, 64
+  connections) stayed under 90 MiB. `runes_batch` (`--files`) was not
+  measured.
+- There is no per-client limit, so one client can fill those 64, even without
   the token and by sending nothing. `GET /` then answers `503` too, so a
   host's health check fails (`render.yaml` checks `/`). No slot is kept for
   health checks: the same silent connections would fill it, as the server

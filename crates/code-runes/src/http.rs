@@ -20,11 +20,14 @@
 //! ([`SEND_TIMEOUT`] in all), so unread responses do not pile up; one still
 //! waiting when its read deadline passes gets `503`.
 //!
-//! That bounds how many requests hold memory, not how much each takes. In a
-//! release build on x86-64 Linux, 64 clients slowly reading 3.6 MB
-//! responses peaked at 58 MiB, but 64 calls of 1 MB whose responses are
-//! built and then refused as too large peaked at 692 MiB, and were killed
-//! under a 512 MiB limit.
+//! What one request can take is bounded too: a body over [`MAX_JSON_VALUES`]
+//! values is refused before it is parsed, and the tools refuse a stream over
+//! [`MAX_RUNES`](crate::mcp::MAX_RUNES) lines or an argument over
+//! [`MAX_ARGUMENT`](crate::mcp::MAX_ARGUMENT) bytes before building a reply.
+//! Measured in a release build on x86-64 Linux, with the hosted tools: 64
+//! connections sending the worst calls found, up to 1 MiB each, peaked at
+//! 83 MiB, and 64 clients slowly reading 2.7 MB responses at 86 MiB, both
+//! within a 512 MiB limit.
 //!
 //! A server that listens beyond loopback must have a token and refuses to
 //! start without one. With a token ([`TOKEN_ENV`]), `/mcp` wants `Authorization: Bearer TOKEN`,
@@ -54,6 +57,11 @@ pub const MAX_BODY: usize = 1 << 20;
 
 /// The most messages one batch may hold.
 pub const MAX_BATCH: usize = 64;
+
+/// The most arrays, objects and commas a body may hold. A parsed value takes
+/// hundreds of bytes however few it took to send, so [`MAX_BODY`] alone lets
+/// one request hold 100 MiB.
+pub const MAX_JSON_VALUES: usize = 10_000;
 
 /// The largest response sent, in bytes.
 pub const MAX_RESPONSE: usize = 4 << 20;
@@ -146,6 +154,28 @@ impl Response {
 fn bearer(authorization: &str) -> Option<&str> {
     let (scheme, token) = authorization.split_once(' ')?;
     scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+}
+
+/// Whether `body`, read as JSON, has more than [`MAX_JSON_VALUES`] of `[`,
+/// `{` and `,` outside strings.
+fn too_many_values(body: &[u8]) -> bool {
+    let (mut in_string, mut escaped, mut n) = (false, false, 0usize);
+    for &b in body {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        } else if matches!(b, b'[' | b'{' | b',') {
+            n += 1;
+        }
+    }
+    n > MAX_JSON_VALUES
 }
 
 /// A JSON-RPC "invalid request" answer to a whole batch.
@@ -310,6 +340,9 @@ fn gate(profile: &Profile, token: Option<&str>, req: &Request) -> Option<Respons
 pub fn route(profile: &Profile, token: Option<&str>, req: &Request) -> Response {
     if let Some(refused) = gate(profile, token, req) {
         return refused;
+    }
+    if too_many_values(&req.body) {
+        return invalid_request(&format!("more than {MAX_JSON_VALUES} JSON values"));
     }
     let msg: Value = match serde_json::from_slice(&req.body) {
         Ok(v) => v,
@@ -882,6 +915,14 @@ fn serve_connection(profile: &Profile, token: Option<&str>, work: &Permits, mut 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn values_are_counted_outside_strings() {
+        let commas = ",".repeat(MAX_JSON_VALUES + 1);
+        assert!(!too_many_values(format!(r#""\\\"{commas}""#).as_bytes()));
+        assert!(too_many_values(commas.as_bytes()));
+        assert!(too_many_values(format!(r#""\\"{commas}"#).as_bytes()));
+    }
 
     #[test]
     fn permits_run_out_and_come_back() {

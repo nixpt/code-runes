@@ -410,17 +410,6 @@ fn hostile_orders_are_answered_at_once() {
 }
 
 #[test]
-fn a_single_reply_is_capped_too() {
-    let s = start(None, &[]).unwrap();
-    // Each line is answered with a much longer error.
-    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
-        {"name":"runes_explain","arguments":{"stream":"x\n".repeat(300_000)}}});
-    let (status, body) = send(&s.addr, "POST", "/mcp", &[], &msg.to_string());
-    assert_eq!(status, 400, "{} bytes", body.len());
-    assert!(body.contains("-32600"), "{body}");
-}
-
-#[test]
 fn a_token_no_url_could_match_is_refused() {
     for token in ["abc/", "ab?c"] {
         let line = start(Some(token), &[]).err().expect("started");
@@ -429,33 +418,68 @@ fn a_token_no_url_could_match_is_refused() {
     }
 }
 
-/// 64 large calls at once, in 2 GiB of address space: only a few are worked
-/// on at a time, so memory holds. Needs util-linux's `prlimit`.
+/// 64 large calls at once, in 2 GiB of address space. Needs util-linux's
+/// `prlimit`.
 #[cfg(target_os = "linux")]
 #[test]
 fn many_large_calls_at_once_fit_in_2_gib() {
     let s = start_under(&["prlimit", "--as=2147483648"], Some("t0k3n"), &[]).unwrap();
-    let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
-        {"name":"runes_explain","arguments":{"stream":"x\n".repeat(330_000)}}})
+    // As many messages as a batch takes, each about as long as a body allows.
+    let msg = Value::Array(
+        (0..64)
+            .map(|i| {
+                json!({"jsonrpc":"2.0","id":i,"method":"tools/call","params":
+                    {"name":"runes_check","arguments":{"stream": worst_stream(2_000)}}})
+            })
+            .collect(),
+    )
     .to_string();
+    assert!((500_000..1 << 20).contains(&msg.len()), "{}", msg.len());
     let statuses: Vec<u16> = std::thread::scope(|scope| {
         let calls: Vec<_> = (0..64)
             .map(|_| scope.spawn(|| send(&s.addr, "POST", "/mcp/t0k3n", &[], &msg).0))
             .collect();
         calls.into_iter().map(|c| c.join().unwrap()).collect()
     });
-    // Over the response cap, or still waiting at the deadline.
+    // Answered, or still waiting at the deadline.
     assert!(
-        statuses.iter().all(|s| [400, 503].contains(s)),
+        statuses.iter().all(|s| [200, 503].contains(s)),
         "{statuses:?}"
     );
-    assert!(statuses.contains(&400), "{statuses:?}");
+    assert!(statuses.contains(&200), "{statuses:?}");
+    assert!(peak_mib(&s) < 384, "{} MiB", peak_mib(&s));
     let list = rpc(
         &s.addr,
         "/mcp/t0k3n",
         json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
     );
     assert!(list["result"]["tools"].is_array(), "{list}");
+}
+
+/// [`MAX_RUNES`](1000) lines of control characters, which replies escape to
+/// several times their length, `len` bytes of them in all.
+fn worst_stream(len: usize) -> String {
+    format!("[{}]\n", "\u{1}".repeat(len / 1000)).repeat(1000)
+}
+
+#[test]
+fn every_stream_tool_bounds_its_input() {
+    let s = start(None, &[]).unwrap();
+    for tool in ["runes_check", "runes_explain", "runes_glyphs"] {
+        let (err, text) = call(&s.addr, "/mcp", tool, json!({"stream": "x\n".repeat(1001)}));
+        assert!(err && text == "at most 1000 runes per call", "{text}");
+        let (err, text) = call(&s.addr, "/mcp", tool, json!({"stream": "x".repeat(65_537)}));
+        assert!(err && text.contains("65536 bytes"), "{text}");
+        // The largest reply at the caps is far under the response cap.
+        let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
+            {"name":tool,"arguments":{"stream": worst_stream(64_000)}}});
+        let (status, body) = send(&s.addr, "POST", "/mcp", &[], &msg.to_string());
+        assert_eq!(status, 200);
+        assert!(body.len() < 1 << 20, "{tool}: {} bytes", body.len());
+    }
+    let many = format!("[{}0]", "{},".repeat(10_001));
+    let (status, body) = send(&s.addr, "POST", "/mcp", &[], &many);
+    assert!(status == 400 && body.contains("JSON values"), "{body}");
 }
 
 /// The most memory the server has used, in MiB.
@@ -478,8 +502,9 @@ fn peak_mib(s: &Server) -> u64 {
 fn slow_readers_do_not_pile_up_replies() {
     let s = start(Some("t0k3n"), &[]).unwrap();
     let msg = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":
-        {"name":"runes_check","arguments":{"stream":"x\n".repeat(60_000)}}})
-    .to_string();
+        {"name":"runes_check","arguments":{"stream": worst_stream(2_000)}}});
+    // About 3 MB of replies to one request.
+    let msg = Value::Array(vec![msg; 60]).to_string();
     let (status, body) = send(&s.addr, "POST", "/mcp/t0k3n", &[], &msg);
     assert_eq!(status, 200);
     assert!(body.len() > 2 << 20, "{} bytes", body.len());

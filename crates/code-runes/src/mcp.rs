@@ -24,7 +24,7 @@ use rune_grammar::{
 use serde_json::{json, Value};
 
 use crate::caison_io::order_to_ops;
-use crate::exec::{render, run_stream, Config};
+use crate::exec::{render, run_stream_within, Config};
 
 const BATCH_DESC: &str = "Run several read-only code lookups in ONE call. Input is a rune stream: one ASCII op per line, \
 `[INTENT:key=value:...]`. Read-only intents (executed): \
@@ -301,6 +301,29 @@ pub fn check_stream_budget(text: &str, budget: Budget) -> (String, bool) {
     (out, all_ok)
 }
 
+/// The most runes (non-blank lines) a tool takes in one call.
+pub const MAX_RUNES: usize = 1000;
+
+/// The largest string argument a tool takes, in bytes. With [`MAX_RUNES`] it
+/// bounds a reply before any of it is built.
+pub const MAX_ARGUMENT: usize = 64 << 10;
+
+/// The size past which `runes_batch` stops running runes: files make its
+/// replies larger than its input.
+const MAX_BATCH_OUTPUT: usize = 4 << 20;
+
+fn too_many_runes(stream: &str) -> bool {
+    stream
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .nth(MAX_RUNES)
+        .is_some()
+}
+
+fn runes_refused() -> Value {
+    text_result(format!("at most {MAX_RUNES} runes per call"), true)
+}
+
 /// The largest CAISON order, in bytes, that `runes_from_order` takes. The
 /// parser's time grows with the square of a run of spaces.
 pub const MAX_ORDER: usize = 32 << 10;
@@ -332,16 +355,29 @@ fn text_result(text: String, is_error: bool) -> Value {
 
 fn call_tool(profile: &Profile, params: &Value) -> Value {
     let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-    let args = params.get("arguments").cloned().unwrap_or(json!({}));
-    let arg = |k: &str| {
-        args.get(k)
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string()
-    };
+    // Borrowed, not cloned: an argument can be large.
+    let args = params.get("arguments").unwrap_or(&Value::Null);
+    let arg = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("");
+    // `caison` has its own, smaller cap.
+    let long = args.as_object().is_some_and(|a| {
+        a.iter()
+            .any(|(k, v)| k != "caison" && v.as_str().is_some_and(|s| s.len() > MAX_ARGUMENT))
+    });
+    if long {
+        return text_result(format!("at most {MAX_ARGUMENT} bytes per argument"), true);
+    }
+    if too_many_runes(arg("stream")) {
+        return runes_refused();
+    }
     match name {
         "runes_batch" => match &profile.files {
-            Some(cfg) => text_result(render(&run_stream(cfg, &arg("stream"))), false),
+            Some(cfg) => match run_stream_within(cfg, arg("stream"), MAX_BATCH_OUTPUT) {
+                Some(results) => text_result(render(&results), false),
+                None => text_result(
+                    format!("output over {MAX_BATCH_OUTPUT} bytes: send fewer runes at once"),
+                    true,
+                ),
+            },
             None => text_result(
                 "runes_batch is not offered here: this server reads no files".into(),
                 true,
@@ -349,7 +385,11 @@ fn call_tool(profile: &Profile, params: &Value) -> Value {
         },
         "runes_explain" => {
             let g = crate::packs::grammar();
-            let text = from_glyphs(&g, &crate::packs::expand_patterns(&arg("stream")));
+            let text = crate::packs::expand_patterns(arg("stream"));
+            if too_many_runes(&text) {
+                return runes_refused();
+            }
+            let text = from_glyphs(&g, &text);
             let lines = explain_stream(&g, &text);
             let out: Vec<String> = lines
                 .iter()
@@ -370,8 +410,11 @@ fn call_tool(profile: &Profile, params: &Value) -> Value {
         }
         "runes_glyphs" => {
             let g = crate::packs::grammar();
-            let text = crate::packs::expand_patterns(&arg("stream"));
-            match glyphs_text(&g, &text, &arg("to")) {
+            let text = crate::packs::expand_patterns(arg("stream"));
+            if too_many_runes(&text) {
+                return runes_refused();
+            }
+            match glyphs_text(&g, &text, arg("to")) {
                 Ok(t) => text_result(t, false),
                 Err(e) => text_result(e, true),
             }
@@ -392,7 +435,11 @@ fn call_tool(profile: &Profile, params: &Value) -> Value {
                     .map(|n| n as usize),
             };
             let g = crate::packs::grammar();
-            let text = from_glyphs(&g, &crate::packs::expand_patterns(&arg("stream")));
+            let text = crate::packs::expand_patterns(arg("stream"));
+            if too_many_runes(&text) {
+                return runes_refused();
+            }
+            let text = from_glyphs(&g, &text);
             let (out, ok) = check_stream_budget(&text, budget);
             text_result(out, !ok)
         }
@@ -400,7 +447,7 @@ fn call_tool(profile: &Profile, params: &Value) -> Value {
         "runes_from_order" if arg("caison").len() > MAX_ORDER => {
             text_result(format!("order over {MAX_ORDER} bytes"), true)
         }
-        "runes_from_order" => match order_text(&arg("caison")) {
+        "runes_from_order" => match order_text(arg("caison")) {
             Ok((stream, notes)) if notes.is_empty() => text_result(stream, false),
             Ok((stream, notes)) => text_result(format!("{stream}\n\nnotes:\n{notes}"), false),
             Err(e) => text_result(e, true),
@@ -420,7 +467,7 @@ pub fn handle(cfg: &Config, msg: &Value) -> Option<Value> {
 pub fn handle_with(profile: &Profile, msg: &Value) -> Option<Value> {
     let id = msg.get("id").cloned()?;
     let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
-    let params = msg.get("params").cloned().unwrap_or(json!({}));
+    let params = msg.get("params").unwrap_or(&Value::Null);
     let result = match method {
         "initialize" => {
             let version = params
@@ -436,7 +483,7 @@ pub fn handle_with(profile: &Profile, msg: &Value) -> Option<Value> {
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools": tools(profile)}),
-        "tools/call" => call_tool(profile, &params),
+        "tools/call" => call_tool(profile, params),
         _ => {
             return Some(json!({"jsonrpc": "2.0", "id": id,
                 "error": {"code": -32601, "message": format!("method not found: {method}")}}))
