@@ -32,7 +32,7 @@ plugin/               Claude Code plugin: MCP server, hooks, the runes command +
 .claude-plugin/       marketplace manifest, so this repo can be added as a plugin marketplace
 opencode/             opencode config and instructions
 spec/grammar.json     the grammar exported as data (checked against the code by a test)
-packs/                domain packs as JSON (travel), each with example lines
+packs/                domain packs as JSON (9 packs), each with example lines
 examples/             rune streams, envelopes, a CAISON order, a CAISON config and task JSONL
 eval/translate/       55 English requests and what a correct rune translation looks like
 docs/                 user docs, release steps, measurement
@@ -116,7 +116,8 @@ $ code-runes check --pack packs/travel.json <<< '[FLIGHTS:from=SAN:to=JFK:depart
 
 `rune-grammar` is table-driven. A `Pack` is a static table of `IntentSpec`s;
 each has fields in canonical order (`Field::One` or an indexed `Field::List`)
-with a `Kind`: `Any`, `Bool`, `IntRange`, `Enum`, `Path` or `Span`. The pack
+with a `Kind`: `Any`, `Bool`, `IntRange`, `Enum`, `Date`, `Time`, `Money`, `Code`,
+`Path` or `Span`. The pack
 sets the value class (`Text` or `Token { max_len }`) and whether the grammar
 enforces kinds (`typed`). The same code serves every pack:
 
@@ -416,8 +417,11 @@ code-runes hook prompt [--plain]                         UserPromptSubmit hook: 
 code-runes hook subagent                                 SubagentStart hook: subagents speak runes in runes mode
 code-runes mode [on|off|status]                          runes mode: agents and their subagents speak runes
 code-runes mcp [--root DIR] [--config FILE]              MCP server on stdio
+code-runes packs check [FILE...]                         can these packs load together? every clash, with free glyphs
+                                                         (with --agreement: that agreement, plus FILEs)
 
 --pack FILE (any command, repeatable) adds a domain pack; so does CODE_RUNES_PACKS
+--agreement FILE (any command) reads glyphs under an agreement; so does CODE_RUNES_AGREEMENT
 ```
 
 CAISON documents (orders with a `runes` array, and the optional
