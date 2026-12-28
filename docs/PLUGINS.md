@@ -26,8 +26,23 @@ As a plugin, from this repository's marketplace manifest:
 ```
 
 (`/plugin marketplace add /path/to/code-runes` works for a local checkout.)
-The plugin starts `code-runes mcp` and adds the `code-runes` skill, which
-tells the model when a batch helps and how to write runes.
+The plugin starts `code-runes mcp`, registers two hooks, and adds the
+`/code-runes:runes` command:
+
+- `UserPromptSubmit` runs `code-runes hook prompt`: each message you send gets
+  a rune reading beside your words (typed runes, glyphs and lone gestures are
+  explained with no model; English only when `CODE_RUNES_TRANSLATOR` names a
+  model command; see [English to runes](../README.md#english-to-runes)).
+- `SubagentStart` runs `code-runes hook subagent`: while runes mode is on, each
+  new subagent is told to report back in runes.
+- `/code-runes:runes on|off|status|explain [STREAM]`: toggles runes mode,
+  which makes this agent and its subagents speak runes, or decodes a stream
+  (see [Runes mode](../README.md#runes-mode)).
+
+It also adds four skills: `code-runes` (when a batch lookup helps and how to
+write runes), `speaking-runes` (how an agent speaks runes), `writing-runes`
+(how to make a domain pack), and `runes` (backing `/code-runes:runes`).
+`CODE_RUNES_HOOK=off` silences both hooks.
 
 Without the plugin system, add only the server:
 
