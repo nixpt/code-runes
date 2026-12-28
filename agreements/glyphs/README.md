@@ -47,15 +47,17 @@ reuse a code point for a new meaning: add a new one and deprecate the old.
 
 ## Use
 
-```sh
-# decode a stream written in the glyphs
-CODE_RUNES_AGREEMENT=agreements/runes-glyphs.json code-runes unglyph '[<U+EE00>:target=coffee_shop]'
+```bash
+# decode a stream written in the glyphs: U+EE00 is SEARCH in this agreement
+CODE_RUNES_AGREEMENT=agreements/runes-glyphs.json \
+  code-runes unglyph $'[\uee00:target=coffee_shop]'
 # -> [SEARCH:target=coffee_shop]
 ```
 
-The same mapping is what the rune keyboard's glyph book holds (`glyphs.js`
-in `site/`), so a person and an agent can share one file. Install
-`runes-glyphs.ttf` to see the pictures instead of boxes.
+`site/build.sh` copies the agreement and its font to `site/agreements/`, so the
+rune keyboard's Agreement picker offers `runes-glyphs` too. A person and an
+agent share one file. Install `runes-glyphs.ttf` to see the pictures instead
+of boxes.
 
 ## Limits
 
